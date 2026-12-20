@@ -24,68 +24,82 @@ class DrawerMenu extends StatelessWidget {
   });
 
   Future<void> _logout(BuildContext context) async {
-  await Repositories.user().clear();
-  if (!context.mounted) return;
-  context.go('/onboarding');
-}
+    await Repositories.user().clear();
+    if (!context.mounted) return;
+    context.go('/onboarding');
+  }
 
-  void _comingSoon(BuildContext context, String what) {
-    Navigator.of(context).pop(); // cierra drawer
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$what — próximamente')),
-    );
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'AO';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final vocab = user.rubro.vocab;
+    final name = user.businessName.isEmpty ? 'Mi negocio' : user.businessName;
 
     return Drawer(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: theme.colorScheme.surface,
       child: SafeArea(
         child: Column(
           children: [
-            // Header del drawer
+            // Header con iniciales
             Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark ? AppColors.grayDark : AppColors.grayLight,
-                  ),
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  const Text(
-                    'AGENDA OK',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.5,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.blueSoft(isDark),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      _initials(name),
+                      style: const TextStyle(
+                        color: AppColors.blue,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.3,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    user.businessName.isEmpty
-                        ? 'Sin nombre'
-                        : user.businessName,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.gray,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: theme.textTheme.titleMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          user.rubro.label,
+                          style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+            Divider(color: theme.dividerColor, height: 1),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 children: [
                   _Item(
-                    icon: Icons.add_circle_outline,
+                    icon: Icons.add_circle_outline_rounded,
                     label: 'Nuevo ${vocab.agendamiento.toLowerCase()}',
                     onTap: () {
                       Navigator.of(context).pop();
@@ -93,7 +107,7 @@ class DrawerMenu extends StatelessWidget {
                     },
                   ),
                   _Item(
-                    icon: Icons.list_alt,
+                    icon: Icons.list_alt_rounded,
                     label: 'Agenda',
                     onTap: () {
                       Navigator.of(context).pop();
@@ -108,7 +122,10 @@ class DrawerMenu extends StatelessWidget {
                       onAddResource();
                     },
                   ),
-                  const Divider(height: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(color: theme.dividerColor, height: 1),
+                  ),
                   _Item(
                     icon: Icons.store_outlined,
                     label: 'Editar empresa',
@@ -117,7 +134,6 @@ class DrawerMenu extends StatelessWidget {
                       onEditBusiness();
                     },
                   ),
-                  // Modo oscuro (switch)
                   ListenableBuilder(
                     listenable: ThemeController.instance,
                     builder: (context, _) {
@@ -128,6 +144,7 @@ class DrawerMenu extends StatelessWidget {
                               ? Icons.dark_mode_outlined
                               : Icons.light_mode_outlined,
                           color: AppColors.gray,
+                          size: 22,
                         ),
                         title: const Text(
                           'Modo oscuro',
@@ -135,22 +152,26 @@ class DrawerMenu extends StatelessWidget {
                         ),
                         trailing: Switch(
                           value: isDarkMode,
-                          onChanged: (v) => ThemeController.instance.setDark(v),
+                          onChanged: (v) =>
+                              ThemeController.instance.setDark(v),
                         ),
                       );
                     },
                   ),
                   _Item(
-                    icon: Icons.lock_outline,
+                    icon: Icons.lock_outline_rounded,
                     label: 'Cambiar contraseña',
                     onTap: () {
                       Navigator.of(context).pop();
                       onChangePassword();
                     },
                   ),
-                  const Divider(height: 24),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(color: theme.dividerColor, height: 1),
+                  ),
                   _Item(
-                    icon: Icons.logout,
+                    icon: Icons.logout_rounded,
                     label: 'Cerrar sesión',
                     color: AppColors.danger,
                     onTap: () async {
@@ -165,10 +186,9 @@ class DrawerMenu extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Text(
                 'DESARROLLADO POR JPLABS',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: AppColors.gray,
-                  letterSpacing: 0.8,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 9.5,
+                  letterSpacing: 1.0,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -195,13 +215,14 @@ class _Item extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return ListTile(
-      leading: Icon(icon, color: color ?? AppColors.gray),
+      leading: Icon(icon, color: color ?? AppColors.gray, size: 22),
       title: Text(
         label,
         style: TextStyle(
           fontSize: 14,
-          color: color ?? Theme.of(context).colorScheme.onSurface,
+          color: color ?? theme.colorScheme.onSurface,
         ),
       ),
       onTap: onTap,

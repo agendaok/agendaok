@@ -34,69 +34,79 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   IconData _iconFor(Rubro r) {
     switch (r) {
-      case Rubro.salonBelleza:  return Icons.content_cut;
-      case Rubro.veterinaria:   return Icons.pets;
+      case Rubro.salonBelleza:  return Icons.content_cut_rounded;
+      case Rubro.veterinaria:   return Icons.pets_rounded;
       case Rubro.salud:         return Icons.medical_services_outlined;
-      case Rubro.deporte:       return Icons.fitness_center;
+      case Rubro.deporte:       return Icons.fitness_center_rounded;
       case Rubro.comercio:      return Icons.storefront_outlined;
-      case Rubro.gastronomia:   return Icons.restaurant;
+      case Rubro.gastronomia:   return Icons.restaurant_rounded;
       case Rubro.servicios:     return Icons.handyman_outlined;
-      case Rubro.otros:         return Icons.more_horiz;
+      case Rubro.otros:         return Icons.more_horiz_rounded;
+    }
+  }
+
+  String _descFor(Rubro r) {
+    switch (r) {
+      case Rubro.salonBelleza:  return 'Peluquerías, barberías, centros de estética';
+      case Rubro.veterinaria:   return 'Clínicas, consultorios, peluquería canina';
+      case Rubro.salud:         return 'Consultorios, kinesiología, nutrición';
+      case Rubro.deporte:       return 'Gimnasios, canchas, clases, entrenadores';
+      case Rubro.comercio:      return 'Tiendas, visitas, atención al cliente';
+      case Rubro.gastronomia:   return 'Restaurantes, bares, mesas, eventos';
+      case Rubro.servicios:     return 'Técnicos, talleres, reparaciones';
+      case Rubro.otros:         return 'Cualquier otro tipo de negocio';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final borderColor = isDark ? AppColors.grayDark : AppColors.grayLight;
 
     return PopScope(
-      canPop: false, // no se puede volver atrás desde onboarding
+      canPop: false,
       child: Scaffold(
         body: SafeArea(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(maxWidth: 780),
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 16),
-                    const Text(
-                      '¿A qué se dedica tu negocio?',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Elegí tu rubro',
+                      style: theme.textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'El vocabulario de la app se adapta a tu rubro.',
-                      style: TextStyle(fontSize: 13, color: AppColors.gray),
+                    Text(
+                      'El vocabulario y las opciones de la app se adaptan a tu negocio.',
+                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
                     ),
                     const SizedBox(height: 24),
                     Expanded(
                       child: LayoutBuilder(
                         builder: (context, constraints) {
-                          // 2 columnas en mobile, 4 en desktop
-                          final cols = constraints.maxWidth >= 600 ? 4 : 2;
+                          final cols = constraints.maxWidth >= 640 ? 3 : 2;
                           return GridView.builder(
                             gridDelegate:
                                 SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: cols,
                               mainAxisSpacing: 12,
                               crossAxisSpacing: 12,
-                              childAspectRatio: 1.15,
+                              childAspectRatio: cols == 3 ? 1.15 : 0.95,
                             ),
                             itemCount: Rubro.values.length,
                             itemBuilder: (context, i) {
                               final r = Rubro.values[i];
-                              final selected = _selected == r;
                               return _RubroCard(
                                 icon: _iconFor(r),
                                 label: r.label,
-                                selected: selected,
+                                description: _descFor(r),
+                                selected: _selected == r,
                                 borderColor: borderColor,
                                 onTap: () => setState(() => _selected = r),
                               );
@@ -133,6 +143,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 class _RubroCard extends StatelessWidget {
   final IconData icon;
   final String label;
+  final String description;
   final bool selected;
   final Color borderColor;
   final VoidCallback onTap;
@@ -140,6 +151,7 @@ class _RubroCard extends StatelessWidget {
   const _RubroCard({
     required this.icon,
     required this.label,
+    required this.description,
     required this.selected,
     required this.borderColor,
     required this.onTap,
@@ -147,20 +159,21 @@ class _RubroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final bg = selected
-        ? AppColors.blue.withValues(alpha: 0.08)
+        ? AppColors.blueSoft(isDark)
         : (isDark ? AppColors.darkSurface : AppColors.white);
 
     return Material(
       color: bg,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: selected ? AppColors.blue : borderColor,
               width: selected ? 1.5 : 1,
@@ -168,24 +181,66 @@ class _RubroCard extends StatelessWidget {
           ),
           padding: const EdgeInsets.all(14),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 28,
-                color: selected ? AppColors.blue : AppColors.gray,
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: selected
+                          ? AppColors.blue.withValues(alpha: isDark ? 0.25 : 0.15)
+                          : (isDark
+                              ? AppColors.grayDark
+                              : AppColors.grayLight.withValues(alpha: 0.6)),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 20,
+                      color: selected ? AppColors.blue : AppColors.gray,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (selected)
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.blue,
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        size: 14,
+                        color: AppColors.white,
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(height: 10),
+              const Spacer(),
               Text(
                 label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
                   color: selected
                       ? AppColors.blue
-                      : Theme.of(context).colorScheme.onSurface,
+                      : theme.colorScheme.onSurface,
                 ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  height: 1.3,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ],
           ),

@@ -37,25 +37,22 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     setState(() => _user = u);
   }
 
-  Color _statusColor(AppointmentStatus s) {
+  ({Color color, Color bg}) _palette(AppointmentStatus s, bool isDark) {
     switch (s) {
       case AppointmentStatus.pending:
-        return AppColors.warning;
+        return (color: AppColors.warning, bg: AppColors.warningSoft(isDark));
       case AppointmentStatus.confirmed:
-        return AppColors.green;
+        return (color: AppColors.green, bg: AppColors.greenSoft(isDark));
       case AppointmentStatus.cancelled:
-        return AppColors.danger;
+        return (color: AppColors.danger, bg: AppColors.dangerSoft(isDark));
       case AppointmentStatus.done:
-        return AppColors.gray;
+        return (color: AppColors.gray, bg: AppColors.graySoft(isDark));
     }
   }
 
   String _fmtDate(DateTime d) {
-    const dias = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
-    const meses = [
-      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-      'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
-    ];
+    const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     return '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]} ${d.year}';
   }
 
@@ -102,11 +99,11 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     };
     final messages = {
       AppointmentStatus.confirmed:
-          '¿Marcar este turno como confirmado y avisar al cliente por WhatsApp?',
+          '¿Confirmar el turno y avisar al cliente por WhatsApp?',
       AppointmentStatus.cancelled:
-          '¿Cancelar este turno y avisar al cliente por WhatsApp?',
+          '¿Cancelar el turno y avisar al cliente por WhatsApp?',
       AppointmentStatus.done:
-          '¿Marcar este turno como realizado? No se avisará al cliente.',
+          '¿Marcar como realizado? No se avisará al cliente.',
     };
 
     final ok = await _confirmDialog(
@@ -130,7 +127,6 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
       _busy = false;
     });
 
-    // Abrir WhatsApp si aplica y hay teléfono
     if (newStatus != AppointmentStatus.done &&
         updated.clientPhone.trim().isNotEmpty) {
       final businessName = _user?.businessName.isNotEmpty == true
@@ -170,7 +166,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
 
     final ok = await _confirmDialog(
       title: 'Eliminar turno',
-      message: 'Esta acción no se puede deshacer. ¿Eliminar el turno?',
+      message: 'Esta acción no se puede deshacer.',
       confirmLabel: 'Eliminar',
       confirmColor: AppColors.danger,
     );
@@ -184,34 +180,29 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final a = _appointment;
 
     if (a == null) {
-      // Deep link sin extra → no podemos mostrar nada
       return Scaffold(
         appBar: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back_rounded),
             onPressed: () => context.pop(),
           ),
           title: const Text('Turno'),
         ),
         body: const Center(
-          child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text(
-              'No se encontró el turno.',
-              style: TextStyle(color: AppColors.gray),
-            ),
+          child: Text(
+            'No se encontró el turno.',
+            style: TextStyle(color: AppColors.gray),
           ),
         ),
       );
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = isDark ? AppColors.grayDark : AppColors.grayLight;
-    final statusColor = _statusColor(a.status);
-
+    final p = _palette(a.status, isDark);
     final canConfirm = a.status == AppointmentStatus.pending;
     final canCancel = a.status == AppointmentStatus.pending ||
         a.status == AppointmentStatus.confirmed;
@@ -220,13 +211,13 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
         title: const Text('Turno'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Icons.delete_outline_rounded),
             color: AppColors.danger,
             onPressed: _busy ? null : _delete,
           ),
@@ -237,65 +228,66 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
-                // Header con hora + estado
+                // Hero: fecha + hora + estado
                 Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: borderColor, width: 1),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: theme.dividerColor, width: 1),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
                               _fmtDate(a.date),
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.gray,
-                              ),
+                              style: theme.textTheme.bodySmall,
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              a.slot.formatted,
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: statusColor, width: 1),
-                        ),
-                        child: Text(
-                          a.status.label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: statusColor,
                           ),
-                        ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: p.bg,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              a.status.label,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: p.color,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        a.slot.formatted,
+                        style: theme.textTheme.displaySmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${a.durationMin} minutos',
+                        style: theme.textTheme.bodySmall,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
 
                 // Datos del cliente
+                _SectionTitle('Cliente'),
+                const SizedBox(height: 8),
                 _InfoRow(
-                  icon: Icons.person_outline,
-                  label: 'Cliente',
+                  icon: Icons.person_outline_rounded,
+                  label: 'Nombre',
                   value: a.clientName.isEmpty ? '—' : a.clientName,
                 ),
                 _InfoRow(
@@ -303,58 +295,82 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                   label: 'WhatsApp',
                   value: a.clientPhone.isEmpty ? '—' : a.clientPhone,
                 ),
+
+                const SizedBox(height: 20),
+                _SectionTitle('Servicio'),
+                const SizedBox(height: 8),
                 _InfoRow(
                   icon: Icons.design_services_outlined,
-                  label: 'Servicio',
+                  label: 'Detalle',
                   value: a.serviceName.isEmpty ? '—' : a.serviceName,
                 ),
                 _InfoRow(
-                  icon: Icons.attach_money,
+                  icon: Icons.attach_money_rounded,
                   label: 'Precio',
                   value: Currency.format(a.price),
                 ),
-                _InfoRow(
-                  icon: Icons.timer_outlined,
-                  label: 'Duración',
-                  value: '${a.durationMin} min',
-                ),
 
-                const SizedBox(height: 24),
+                const SizedBox(height: 28),
 
                 // Acciones
                 if (canConfirm) ...[
-                  OutlinedButton.icon(
-                    onPressed:
-                        _busy ? null : () => _changeStatus(AppointmentStatus.confirmed),
-                    icon: const Icon(Icons.check_circle_outline),
+                  ElevatedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _changeStatus(AppointmentStatus.confirmed),
+                    icon: const Icon(Icons.check_rounded, size: 20),
                     label: const Text('Confirmar turno'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.blue,
+                    ),
                   ),
                   const SizedBox(height: 10),
                 ],
                 if (canDone) ...[
                   ElevatedButton.icon(
-                    onPressed:
-                        _busy ? null : () => _changeStatus(AppointmentStatus.done),
-                    icon: const Icon(Icons.done_all),
+                    onPressed: _busy
+                        ? null
+                        : () => _changeStatus(AppointmentStatus.done),
+                    icon: const Icon(Icons.done_all_rounded, size: 20),
                     label: const Text('Marcar como realizado'),
                   ),
                   const SizedBox(height: 10),
                 ],
                 if (canCancel)
                   TextButton.icon(
-                    onPressed:
-                        _busy ? null : () => _changeStatus(AppointmentStatus.cancelled),
+                    onPressed: _busy
+                        ? null
+                        : () => _changeStatus(AppointmentStatus.cancelled),
                     icon: const Icon(Icons.cancel_outlined,
-                        color: AppColors.danger),
+                        color: AppColors.danger, size: 20),
                     label: const Text(
                       'Cancelar turno',
-                      style: TextStyle(color: AppColors.danger),
+                      style: TextStyle(
+                          color: AppColors.danger, fontWeight: FontWeight.w600),
                     ),
                   ),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String text;
+  const _SectionTitle(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text.toUpperCase(),
+      style: theme.textTheme.labelSmall?.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.8,
       ),
     );
   }
@@ -373,8 +389,9 @@ class _InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
         children: [
           Icon(icon, size: 18, color: AppColors.gray),
@@ -383,16 +400,14 @@ class _InfoRow extends StatelessWidget {
             width: 90,
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: AppColors.gray),
+              style: theme.textTheme.bodySmall,
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w500),
               overflow: TextOverflow.ellipsis,
             ),
           ),
