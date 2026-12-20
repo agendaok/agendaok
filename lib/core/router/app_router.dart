@@ -38,39 +38,27 @@ final GoRouter appRouter = GoRouter(
     if (loc.startsWith('/b/')) return null;
 
     final logged = _hasFirebaseSession;
+    final user = await Repositories.user().get();
 
-    // Modo trial: no hay sesión Firebase
+    // Modo trial (sin sesión Firebase)
     if (!logged) {
-      if (await Repositories.user().get() == null &&
-          loc != '/onboarding' &&
-          loc != '/locked' &&
-          loc != '/login' &&
-          loc != '/') {
+      // La raíz siempre redirige
+      if (loc == '/') {
+        return user == null ? '/onboarding' : '/dashboard';
+      }
+      // Sin usuario local → solo onboarding, locked y login
+      if (user == null) {
+        if (loc == '/onboarding' || loc == '/locked' || loc == '/login') {
+          return null;
+        }
         return '/onboarding';
       }
-      const allowedWithoutLogin = {
-        '/onboarding',
-        '/locked',
-        '/login',
-        '/',
-        '/dashboard',
-        '/new-appointment',
-        '/appointment',
-        '/agenda',
-        '/resources',
-        '/resources/form',
-        '/schedule',
-        '/schedule/day',
-        '/business',
-      };
-      if (!allowedWithoutLogin.contains(loc)) return '/onboarding';
+      // Con usuario local → todo accesible
       return null;
     }
 
-    // Modo logueado: chequea si tiene rubro
-    final user = await Repositories.user().get();
+    // Modo logueado (Firebase)
     final needsOnboarding = user == null || user.businessName.isEmpty;
-
     if (needsOnboarding) {
       return loc == '/onboarding' ? null : '/onboarding';
     }
@@ -120,8 +108,6 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(path: '/business', builder: (_, __) => const EditBusinessScreen()),
-
-    // Link público
     GoRoute(
       path: '/b/:uid',
       builder: (_, state) {
