@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1037492856194",
+    "project_id": "agendaok-9877f",
+    "storage_bucket": "agendaok-9877f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1037492856194:android:b941e03694449d12f09b9b",
+        "android_client_info": {
+          "package_name": "com.jplabs.agendaok"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC126qSWuo4nC9chzIqbUTuh0H9hudid_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
