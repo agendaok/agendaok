@@ -1,3 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/rubros.dart';
@@ -16,16 +18,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Rubro? _selected;
   bool _saving = false;
 
+  String? _currentUid() {
+    try {
+      if (Firebase.apps.isEmpty) return 'local';
+      final u = FirebaseAuth.instance.currentUser;
+      return u?.uid ?? 'local';
+    } catch (_) {
+      return 'local';
+    }
+  }
+
   Future<void> _confirm() async {
     final rubro = _selected;
     if (rubro == null || _saving) return;
     setState(() => _saving = true);
 
-    final user = AppUser(
-      uid: 'local',
-      username: '',
-      rubro: rubro,
-    );
+    final existing = await Repositories.user().get();
+    final user = existing?.copyWith(rubro: rubro) ??
+        AppUser(uid: _currentUid() ?? 'local', username: '', rubro: rubro);
     await Repositories.user().save(user);
 
     if (!mounted) return;
@@ -34,27 +44,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   IconData _iconFor(Rubro r) {
     switch (r) {
-      case Rubro.salonBelleza:  return Icons.content_cut_rounded;
-      case Rubro.veterinaria:   return Icons.pets_rounded;
-      case Rubro.salud:         return Icons.medical_services_outlined;
-      case Rubro.deporte:       return Icons.fitness_center_rounded;
-      case Rubro.comercio:      return Icons.storefront_outlined;
-      case Rubro.gastronomia:   return Icons.restaurant_rounded;
-      case Rubro.servicios:     return Icons.handyman_outlined;
-      case Rubro.otros:         return Icons.more_horiz_rounded;
+      case Rubro.salonBelleza:
+        return Icons.content_cut_rounded;
+      case Rubro.veterinaria:
+        return Icons.pets_rounded;
+      case Rubro.salud:
+        return Icons.medical_services_outlined;
+      case Rubro.deporte:
+        return Icons.fitness_center_rounded;
+      case Rubro.comercio:
+        return Icons.storefront_outlined;
+      case Rubro.gastronomia:
+        return Icons.restaurant_rounded;
+      case Rubro.servicios:
+        return Icons.handyman_outlined;
+      case Rubro.otros:
+        return Icons.more_horiz_rounded;
     }
   }
 
   String _descFor(Rubro r) {
     switch (r) {
-      case Rubro.salonBelleza:  return 'Peluquerías, barberías, centros de estética';
-      case Rubro.veterinaria:   return 'Clínicas, consultorios, peluquería canina';
-      case Rubro.salud:         return 'Consultorios, kinesiología, nutrición';
-      case Rubro.deporte:       return 'Gimnasios, canchas, clases, entrenadores';
-      case Rubro.comercio:      return 'Tiendas, visitas, atención al cliente';
-      case Rubro.gastronomia:   return 'Restaurantes, bares, mesas, eventos';
-      case Rubro.servicios:     return 'Técnicos, talleres, reparaciones';
-      case Rubro.otros:         return 'Cualquier otro tipo de negocio';
+      case Rubro.salonBelleza:
+        return 'Peluquerías, barberías, centros de estética';
+      case Rubro.veterinaria:
+        return 'Clínicas, consultorios, peluquería canina';
+      case Rubro.salud:
+        return 'Consultorios, kinesiología, nutrición';
+      case Rubro.deporte:
+        return 'Gimnasios, canchas, clases, entrenadores';
+      case Rubro.comercio:
+        return 'Tiendas, visitas, atención al cliente';
+      case Rubro.gastronomia:
+        return 'Restaurantes, bares, mesas, eventos';
+      case Rubro.servicios:
+        return 'Técnicos, talleres, reparaciones';
+      case Rubro.otros:
+        return 'Cualquier otro tipo de negocio';
     }
   }
 
@@ -191,7 +217,8 @@ class _RubroCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: selected
-                          ? AppColors.blue.withValues(alpha: isDark ? 0.25 : 0.15)
+                          ? AppColors.blue
+                              .withValues(alpha: isDark ? 0.25 : 0.15)
                           : (isDark
                               ? AppColors.grayDark
                               : AppColors.grayLight.withValues(alpha: 0.6)),

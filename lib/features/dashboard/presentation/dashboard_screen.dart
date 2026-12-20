@@ -1,11 +1,15 @@
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/currency.dart';
+import '../../../core/trial/trial_manager.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/appointment.dart';
-import '../../../data/models/appointment_status.dart';
 import '../../../data/repositories/repositories.dart';
+import '../../../shared/widgets/appointment_card.dart';
 import 'widgets/drawer_menu.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -19,12 +23,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   AppUser? _user;
   late Future<List<Appointment>> _todayFuture;
+  Timer? _trialTimer;
+  Duration _trialLeft = Duration.zero;
+  bool _isTrial = false;
 
   @override
   void initState() {
     super.initState();
     _loadUser();
     _todayFuture = _loadToday();
+    _setupTrialWatch();
+  }
+
+  bool _hasFirebaseSession() {
+    try {
+      if (Firebase.apps.isEmpty) return false;
+      return FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _setupTrialWatch() async {
+    if (_hasFirebaseSession()) {
+      setState(() => _isTrial = false);
+      return;
+    }
+    setState(() => _isTrial = true);
+    await _tickTrial();
+    _trialTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _tickTrial(),
+    );
+  }
+
+  Future<void> _tickTrial() async {
+    final left = await TrialManager.remaining();
+    if (!mounted) return;
+    setState(() => _trialLeft = left);
+    if (left.inMilliseconds <= 0) {
+      _trialTimer?.cancel();
+      if (mounted) context.go('/locked');
+    }
+  }
+
+  @override
+  void dispose() {
+    _trialTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadUser() async {
@@ -52,6 +98,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (mounted) _refresh();
   }
 
+  Future<void> _openAgenda() async {
+    await context.push('/agenda');
+    if (mounted) _refresh();
+  }
+
+  Future<void> _openResources() async {
+    await context.push('/resources');
+    if (mounted) _refresh();
+  }
+
+  Future<void> _openSchedule() async {
+    await context.push('/schedule');
+    if (mounted) _refresh();
+  }
+
+  Future<void> _openEditBusiness() async {
+    await context.push('/business');
+    if (!mounted) return;
+    await _loadUser();
+    _refresh();
+  }
+
   void _comingSoon(String what) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$what — próximamente')),
@@ -66,8 +134,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   String _fmtToday() {
-    const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const dias = [
+      'Lunes', 'Martes', 'Miércoles', 'Jueves',
+      'Viernes', 'Sábado', 'Domingo'
+    ];
+    const meses = [
+      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+      'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+    ];
     final n = DateTime.now();
     return '${dias[n.weekday - 1]} ${n.day} ${meses[n.month - 1]}';
   }
@@ -76,7 +150,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final user = _user;
-    final vocab = user?.rubro.vocab;
     final businessName = (user?.businessName.isNotEmpty ?? false)
         ? user!.businessName
         : 'AGENDA OK';
@@ -88,9 +161,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           : DrawerMenu(
               user: user,
               onNewAppointment: _openNewAppointment,
-              onAgendaList: () => _comingSoon('Agenda completa'),
-              onAddResource: () => _comingSoon(vocab!.resourceSingular),
-              onEditBusiness: () => _comingSoon('Editar empresa'),
+              onAgendaList: _openAgenda,
+              onAddResource: _openResources,
+              onEditSchedule: _openSchedule,
+              onEditBusiness: _openEditBusiness,
               onChangePassword: () => _comingSoon('Cambiar contraseña'),
             ),
       body: SafeArea(
@@ -126,20 +200,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     if (visible.isEmpty) {
                       return _EmptyToday(onCreate: _openNewAppointment);
                     }
-                    return ListView.separated(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-                      itemCount: visible.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
-                      itemBuilder: (_, i) => _AppointmentCard(
-                        appointment: visible[i],
-                        onTap: () => _openDetail(visible[i]),
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding:
+                              const EdgeInsets.fromLTRB(20, 8, 20, 120),
+                          itemCount: visible.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (_, i) => AppointmentCard(
+                            appointment: visible[i],
+                            onTap: () => _openDetail(visible[i]),
+                          ),
+                        ),
                       ),
                     );
                   },
                 ),
               ),
             ),
+            if (_isTrial)
+              _TrialBanner(
+                remaining: _trialLeft,
+                onBuy: () => _openWhatsapp(),
+              ),
           ],
         ),
       ),
@@ -155,11 +241,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
+  Future<void> _openWhatsapp() async {
+    const number = '595983069263';
+    const message = 'Hola, quiero comprar AGENDA OK para mi negocio.';
+    final uri = Uri.parse(
+      'https://wa.me/$number?text=${Uri.encodeComponent(message)}',
+    );
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
+  }
 }
 
-// ─────────────────────────────────────────────
-// HEADER CUSTOM
-// ─────────────────────────────────────────────
 class _Header extends StatelessWidget {
   final String businessName;
   final String greeting;
@@ -208,10 +304,7 @@ class _Header extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: theme.dividerColor,
-                width: 1,
-              ),
+              border: Border.all(color: theme.dividerColor, width: 1),
             ),
             child: Text(
               today,
@@ -227,9 +320,89 @@ class _Header extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-// EMPTY STATE
-// ─────────────────────────────────────────────
+class _TrialBanner extends StatelessWidget {
+  final Duration remaining;
+  final VoidCallback onBuy;
+
+  const _TrialBanner({required this.remaining, required this.onBuy});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final m = remaining.inMinutes.clamp(0, 99);
+    final s = (remaining.inSeconds % 60).clamp(0, 59);
+    final label =
+        '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.green, width: 1),
+        color: theme.brightness == Brightness.dark
+            ? AppColors.greenSoft(true)
+            : AppColors.greenSoft(false),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.green,
+            ),
+            child: const Icon(
+              Icons.timer_outlined,
+              color: AppColors.darkBackground,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Modo prueba · $label',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: theme.brightness == Brightness.dark
+                        ? AppColors.green
+                        : AppColors.textLight,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '¿Te gusta? Compralo y desbloqueá todo.',
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onBuy,
+            style: TextButton.styleFrom(
+              backgroundColor: AppColors.green,
+              foregroundColor: AppColors.darkBackground,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'Comprar',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _EmptyToday extends StatelessWidget {
   final VoidCallback onCreate;
   const _EmptyToday({required this.onCreate});
@@ -237,24 +410,26 @@ class _EmptyToday extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 24),
       children: [
         const SizedBox(height: 60),
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: theme.brightness == Brightness.dark
-                ? AppColors.blueSoft(true)
-                : AppColors.blueSoft(false),
-          ),
-          child: const Icon(
-            Icons.event_note_outlined,
-            size: 32,
-            color: AppColors.blue,
+        Center(
+          child: Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color:
+                  isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
+            ),
+            child: const Icon(
+              Icons.event_note_outlined,
+              size: 32,
+              color: AppColors.blue,
+            ),
           ),
         ),
         const SizedBox(height: 20),
@@ -277,7 +452,8 @@ class _EmptyToday extends StatelessWidget {
             label: const Text('Crear agendamiento'),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
           ),
         ),
@@ -286,143 +462,6 @@ class _EmptyToday extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-// CARD DE CITA
-// ─────────────────────────────────────────────
-class _AppointmentCard extends StatelessWidget {
-  final Appointment appointment;
-  final VoidCallback onTap;
-
-  const _AppointmentCard({
-    required this.appointment,
-    required this.onTap,
-  });
-
-  ({Color color, Color bg}) _statusPalette(bool isDark) {
-    switch (appointment.status) {
-      case AppointmentStatus.pending:
-        return (
-          color: AppColors.warning,
-          bg: AppColors.warningSoft(isDark),
-        );
-      case AppointmentStatus.confirmed:
-        return (
-          color: AppColors.green,
-          bg: AppColors.greenSoft(isDark),
-        );
-      case AppointmentStatus.cancelled:
-        return (
-          color: AppColors.danger,
-          bg: AppColors.dangerSoft(isDark),
-        );
-      case AppointmentStatus.done:
-        return (
-          color: AppColors.gray,
-          bg: AppColors.graySoft(isDark),
-        );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final p = _statusPalette(isDark);
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-          child: Row(
-            children: [
-              // Hora
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    appointment.slot.formatted,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${appointment.durationMin} min',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Container(
-                width: 1,
-                height: 44,
-                color: theme.dividerColor,
-              ),
-              const SizedBox(width: 16),
-              // Cliente + servicio
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      appointment.clientName.isEmpty
-                          ? 'Sin nombre'
-                          : appointment.clientName,
-                      style: theme.textTheme.titleMedium,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [
-                        if (appointment.serviceName.isNotEmpty)
-                          appointment.serviceName,
-                        Currency.format(appointment.price),
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              // Chip de estado
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: p.bg,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  appointment.status.label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: p.color,
-                    letterSpacing: 0.2,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.gray,
-                size: 22,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────
-// FOOTER
-// ─────────────────────────────────────────────
 class _BottomBar extends StatelessWidget {
   final VoidCallback onSupport;
   final Color borderColor;

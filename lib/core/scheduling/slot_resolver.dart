@@ -1,4 +1,5 @@
 import '../../data/models/appointment.dart';
+import '../../data/models/professional.dart';
 import 'time_slot.dart';
 
 class SlotResolver {
@@ -17,6 +18,34 @@ class SlotResolver {
       professionalId: professionalId,
     );
     return configuredSlots.where((s) => !occupied.contains(s)).toList()
+      ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
+  }
+
+  /// Slots disponibles "sin preferencia de profesional":
+  /// un slot está disponible si AL MENOS UN profesional activo está libre.
+  /// Si no hay profesionales, cae al modo clásico (cualquier cita bloquea).
+  List<TimeSlot> availableSlotsForAnyProfessional({
+    required List<TimeSlot> configuredSlots,
+    required List<Professional> professionals,
+    required List<Appointment> appointmentsOnDate,
+  }) {
+    if (professionals.isEmpty) {
+      return availableSlots(
+        configuredSlots: configuredSlots,
+        professionalId: null,
+        appointmentsOnDate: appointmentsOnDate,
+      );
+    }
+
+    return configuredSlots.where((slot) {
+      return professionals.any((pro) {
+        final busy = appointmentsOnDate.any((a) =>
+            a.status.blocksSlot &&
+            a.professionalId == pro.id &&
+            a.slot == slot);
+        return !busy;
+      });
+    }).toList()
       ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
   }
 

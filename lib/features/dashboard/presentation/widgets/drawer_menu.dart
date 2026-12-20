@@ -1,5 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../data/models/app_user.dart';
@@ -10,6 +13,7 @@ class DrawerMenu extends StatelessWidget {
   final VoidCallback onNewAppointment;
   final VoidCallback onAgendaList;
   final VoidCallback onAddResource;
+  final VoidCallback onEditSchedule;
   final VoidCallback onEditBusiness;
   final VoidCallback onChangePassword;
 
@@ -19,11 +23,17 @@ class DrawerMenu extends StatelessWidget {
     required this.onNewAppointment,
     required this.onAgendaList,
     required this.onAddResource,
+    required this.onEditSchedule,
     required this.onEditBusiness,
     required this.onChangePassword,
   });
 
   Future<void> _logout(BuildContext context) async {
+    try {
+      if (FirebaseAuth.instance.currentUser != null) {
+        await FirebaseAuth.instance.signOut();
+      }
+    } catch (_) {}
     await Repositories.user().clear();
     if (!context.mounted) return;
     context.go('/onboarding');
@@ -34,6 +44,93 @@ class DrawerMenu extends StatelessWidget {
     if (parts.isEmpty || parts.first.isEmpty) return 'AO';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
     return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+  }
+
+  Future<void> _showPublicLink(BuildContext context) async {
+    final uid = user.uid;
+    if (uid.isEmpty || uid == 'local') {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Necesitás iniciar sesión con tu cuenta real para tener link público.'),
+        ),
+      );
+      return;
+    }
+
+    final url = 'https://agendaok.web.app/b/$uid';
+    final shareText =
+        'Reservá tu turno en ${user.businessName.isEmpty ? 'mi negocio' : user.businessName}: $url';
+
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tu link público'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Compartí este link con tus clientes para que reserven por su cuenta.',
+              style: TextStyle(fontSize: 13, color: AppColors.gray),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: AppColors.gray, width: 0.4),
+              ),
+              child: SelectableText(
+                url,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: url));
+              Navigator.of(ctx).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Link copiado')),
+              );
+            },
+            child: const Text('Copiar'),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              final uri = Uri.parse(
+                'https://wa.me/?text=${Uri.encodeComponent(shareText)}',
+              );
+              try {
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              } catch (_) {}
+            },
+            child: const Text(
+              'Compartir',
+              style: TextStyle(
+                color: AppColors.green,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -48,7 +145,6 @@ class DrawerMenu extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            // Header con iniciales
             Container(
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
               child: Row(
@@ -84,7 +180,8 @@ class DrawerMenu extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           user.rubro.label,
-                          style: theme.textTheme.bodySmall?.copyWith(fontSize: 11.5),
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(fontSize: 11.5),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -120,6 +217,22 @@ class DrawerMenu extends StatelessWidget {
                     onTap: () {
                       Navigator.of(context).pop();
                       onAddResource();
+                    },
+                  ),
+                  _Item(
+                    icon: Icons.access_time_rounded,
+                    label: 'Horarios',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onEditSchedule();
+                    },
+                  ),
+                  _Item(
+                    icon: Icons.link_rounded,
+                    label: 'Mi link público',
+                    onTap: () async {
+                      Navigator.of(context).pop();
+                      await _showPublicLink(context);
                     },
                   ),
                   Padding(
