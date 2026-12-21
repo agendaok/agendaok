@@ -1,3 +1,4 @@
+import '../../data/models/app_user.dart';
 import '../../data/models/appointment.dart';
 import '../../data/models/professional.dart';
 import 'time_slot.dart';
@@ -6,8 +7,6 @@ class SlotResolver {
   const SlotResolver();
 
   /// Slots configurados que NO estén ocupados.
-  /// - [professionalId] == null  -> cualquier cita activa bloquea
-  /// - [professionalId] != null  -> solo bloquea la cita de ESE profesional (Opción A)
   List<TimeSlot> availableSlots({
     required List<TimeSlot> configuredSlots,
     required String? professionalId,
@@ -21,31 +20,55 @@ class SlotResolver {
       ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
   }
 
+  /// Slots efectivos para un profesional en un día de la semana.
+  /// - Si el profesional tiene override para ese día → usa el override.
+  /// - Si no → hereda el horario general del negocio.
+  List<TimeSlot> effectiveSlotsForProfessional({
+    required AppUser business,
+    required Professional? professional,
+    required int dayOfWeek,
+  }) {
+    if (professional != null) {
+      final override = professional.weeklySchedule?[dayOfWeek];
+      if (override != null) return override;
+    }
+    return business.weeklySchedule[dayOfWeek] ?? const [];
+  }
+
   /// Slots disponibles "sin preferencia de profesional":
-  /// un slot está disponible si AL MENOS UN profesional activo está libre.
-  /// Si no hay profesionales, cae al modo clásico (cualquier cita bloquea).
+  /// un slot está disponible si AL MENOS UN profesional activo está libre
+  /// (cada uno con su horario efectivo).
   List<TimeSlot> availableSlotsForAnyProfessional({
-    required List<TimeSlot> configuredSlots,
+    required AppUser business,
     required List<Professional> professionals,
+    required int dayOfWeek,
     required List<Appointment> appointmentsOnDate,
   }) {
     if (professionals.isEmpty) {
+      final slots = business.weeklySchedule[dayOfWeek] ?? const [];
       return availableSlots(
-        configuredSlots: configuredSlots,
+        configuredSlots: slots,
         professionalId: null,
         appointmentsOnDate: appointmentsOnDate,
       );
     }
 
-    return configuredSlots.where((slot) {
-      return professionals.any((pro) {
-        final busy = appointmentsOnDate.any((a) =>
-            a.status.blocksSlot &&
-            a.professionalId == pro.id &&
-            a.slot == slot);
-        return !busy;
-      });
-    }).toList()
+    final union = <TimeSlot>{};
+    for (final pro in professionals) {
+      final eff = effectiveSlotsForProfessional(
+        business: business,
+        professional: pro,
+        dayOfWeek: dayOfWeek,
+      );
+      if (eff.isEmpty) continue;
+      final avail = availableSlots(
+        configuredSlots: eff,
+        professionalId: pro.id,
+        appointmentsOnDate: appointmentsOnDate,
+      );
+      union.addAll(avail);
+    }
+    return union.toList()
       ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
   }
 
@@ -60,17 +83,6 @@ class SlotResolver {
     );
     return !occupied.contains(slot);
   }
-
-  bool hasAnyAvailability({
-    required List<TimeSlot> configuredSlots,
-    required String? professionalId,
-    required List<Appointment> appointmentsOnDate,
-  }) =>
-      availableSlots(
-        configuredSlots: configuredSlots,
-        professionalId: professionalId,
-        appointmentsOnDate: appointmentsOnDate,
-      ).isNotEmpty;
 
   Set<TimeSlot> _occupiedSlots({
     required List<Appointment> appointmentsOnDate,

@@ -48,11 +48,17 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
     if (mounted) _refresh();
   }
 
+  Future<void> _openSchedule(Professional p) async {
+    await context.push('/schedule', extra: p);
+    if (mounted) _refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final vocab = _user?.rubro.vocab;
     final title = vocab?.profesionales ?? 'Recursos';
+    final showSchedule = vocab?.resourceHasOwnSchedule ?? true;
 
     return Scaffold(
       appBar: AppBar(
@@ -93,8 +99,10 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
                 itemBuilder: (_, i) => _ResourceCard(
                   resource: list[i],
+                  showSchedule: showSchedule,
                   onTap: () => _openForm(resource: list[i]),
                   onToggle: (v) => _toggleActive(list[i], v),
+                  onScheduleTap: () => _openSchedule(list[i]),
                 ),
               );
             },
@@ -137,7 +145,8 @@ class _Empty extends StatelessWidget {
             height: 72,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
+              color:
+                  isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
             ),
             child: const Icon(
               Icons.group_outlined,
@@ -166,7 +175,8 @@ class _Empty extends StatelessWidget {
             label: Text('Añadir $label'),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             ),
           ),
         ),
@@ -177,26 +187,31 @@ class _Empty extends StatelessWidget {
 
 class _ResourceCard extends StatelessWidget {
   final Professional resource;
+  final bool showSchedule;
   final VoidCallback onTap;
   final ValueChanged<bool> onToggle;
+  final VoidCallback onScheduleTap;
 
   const _ResourceCard({
     required this.resource,
+    required this.showSchedule,
     required this.onTap,
     required this.onToggle,
+    required this.onScheduleTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final hasCustomSchedule = resource.weeklySchedule != null;
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
           child: Row(
             children: [
               Container(
@@ -205,7 +220,9 @@ class _ResourceCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: resource.active
-                      ? (isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false))
+                      ? (isDark
+                          ? AppColors.blueSoft(true)
+                          : AppColors.blueSoft(false))
                       : AppColors.graySoft(isDark),
                 ),
                 alignment: Alignment.center,
@@ -236,19 +253,56 @@ class _ResourceCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      resource.active ? 'Activo' : 'Inactivo',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11.5,
-                        color: resource.active
-                            ? AppColors.green
-                            : AppColors.gray,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          resource.active ? 'Activo' : 'Inactivo',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11.5,
+                            color: resource.active
+                                ? AppColors.green
+                                : AppColors.gray,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (showSchedule && hasCustomSchedule) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              color: isDark
+                                  ? AppColors.blueSoft(true)
+                                  : AppColors.blueSoft(false),
+                            ),
+                            child: const Text(
+                              'Horario propio',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.blue,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
               ),
+              if (showSchedule)
+                IconButton(
+                  icon: const Icon(
+                    Icons.access_time_rounded,
+                    size: 20,
+                    color: AppColors.gray,
+                  ),
+                  tooltip: 'Horario',
+                  onPressed: onScheduleTap,
+                ),
               Switch(
                 value: resource.active,
                 onChanged: onToggle,

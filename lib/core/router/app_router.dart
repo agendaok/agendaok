@@ -117,10 +117,25 @@ final GoRouter appRouter = GoRouter(
         return ResourceFormScreen(resource: resource);
       },
     ),
-    GoRoute(path: '/schedule', builder: (_, __) => const ScheduleScreen()),
+    GoRoute(
+      path: '/schedule',
+      builder: (_, state) {
+        final pro = state.extra is Professional
+            ? state.extra as Professional
+            : null;
+        return ScheduleScreen(professional: pro);
+      },
+    ),
     GoRoute(
       path: '/schedule/day',
       builder: (_, state) {
+        if (state.extra is DayScheduleArgs) {
+          final args = state.extra as DayScheduleArgs;
+          return DaySlotsScreen(
+            dayOfWeek: args.dayOfWeek,
+            professional: args.professional,
+          );
+        }
         final day = state.extra is int ? state.extra as int : 1;
         return DaySlotsScreen(dayOfWeek: day);
       },

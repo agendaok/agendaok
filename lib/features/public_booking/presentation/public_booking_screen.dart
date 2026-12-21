@@ -95,31 +95,92 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     return _allAppointments.where((a) => a.dateOnly == d).toList();
   }
 
+  bool _dayHasAnySlots(DateTime d) {
+    final business = _business;
+    if (business == null) return false;
+    if (_professionals.isEmpty) {
+      return business.slotsForDay(d.weekday).isNotEmpty;
+    }
+    for (final pro in _professionals) {
+      final eff = _slotResolver.effectiveSlotsForProfessional(
+        business: business,
+        professional: pro,
+        dayOfWeek: d.weekday,
+      );
+      if (eff.isNotEmpty) return true;
+    }
+    return false;
+  }
+
+  bool get _anyScheduleConfigured {
+    final business = _business;
+    if (business == null) return false;
+    if (business.weeklySchedule.values.any((s) => s.isNotEmpty)) return true;
+    for (final pro in _professionals) {
+      final map = pro.weeklySchedule;
+      if (map == null) continue;
+      if (map.values.any((s) => s.isNotEmpty)) return true;
+    }
+    return false;
+  }
+
   List<TimeSlot> _availableSlotsFor(DateTime date) {
     final business = _business;
     if (business == null) return const [];
-    final configured = business.slotsForDay(date.weekday);
-    if (configured.isEmpty) return const [];
     final onDate = _appointmentsOn(date);
+    final day = date.weekday;
+
     if (_professionals.isEmpty) {
+      final configured = business.slotsForDay(day);
+      if (configured.isEmpty) return const [];
       return _slotResolver.availableSlots(
         configuredSlots: configured,
         professionalId: null,
         appointmentsOnDate: onDate,
       );
     }
+
     if (_sinPreferencia || _selectedProfessional == null) {
       return _slotResolver.availableSlotsForAnyProfessional(
-        configuredSlots: configured,
+        business: business,
         professionals: _professionals,
+        dayOfWeek: day,
         appointmentsOnDate: onDate,
       );
     }
+
+    final pro = _selectedProfessional!;
+    final effective = _slotResolver.effectiveSlotsForProfessional(
+      business: business,
+      professional: pro,
+      dayOfWeek: day,
+    );
+    if (effective.isEmpty) return const [];
     return _slotResolver.availableSlots(
-      configuredSlots: configured,
-      professionalId: _selectedProfessional!.id,
+      configuredSlots: effective,
+      professionalId: pro.id,
       appointmentsOnDate: onDate,
     );
+  }
+
+  Future<String?> _pickProfessionalForSlot(DateTime date, TimeSlot slot) async {
+    final business = _business;
+    if (business == null) return null;
+    final onDate = _appointmentsOn(date);
+    for (final pro in _professionals) {
+      final eff = _slotResolver.effectiveSlotsForProfessional(
+        business: business,
+        professional: pro,
+        dayOfWeek: date.weekday,
+      );
+      if (!eff.contains(slot)) continue;
+      final busy = onDate.any((a) =>
+          a.status.blocksSlot &&
+          a.professionalId == pro.id &&
+          a.slot == slot);
+      if (!busy) return pro.id;
+    }
+    return null;
   }
 
   Future<void> _submit() async {
@@ -149,17 +210,13 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     } else if (_professionals.length > 1 && !_sinPreferencia) {
       professionalId = _selectedProfessional?.id;
     } else if (_professionals.length > 1 && _sinPreferencia) {
-      final onDate = _appointmentsOn(_selectedDate);
-      for (final pro in _professionals) {
-        final busy = onDate.any((a) =>
-            a.status.blocksSlot &&
-            a.professionalId == pro.id &&
-            a.slot == _selectedSlot);
-        if (!busy) {
-          professionalId = pro.id;
-          break;
-        }
+      final picked =
+          await _pickProfessionalForSlot(_selectedDate, _selectedSlot!);
+      if (picked == null) {
+        _snack('No hay disponibilidad para ese horario. Probá otro.');
+        return;
       }
+      professionalId = picked;
     }
 
     setState(() => _submitting = true);
@@ -240,8 +297,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                       : () => _openWhatsapp(business.whatsapp),
                                 ),
                                 const SizedBox(height: 24),
-                                if (!business.weeklySchedule.values
-                                    .any((s) => s.isNotEmpty))
+                                if (!_anyScheduleConfigured)
                                   NoScheduleCard(
                                     onWhatsapp: business.whatsapp.isEmpty
                                         ? null
@@ -290,7 +346,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: Theme.of(context).dividerColor,
+                                          color:
+                                              Theme.of(context).dividerColor,
                                           width: 1,
                                         ),
                                       ),
@@ -332,9 +389,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                         );
                                         final selected =
                                             dOnly == _selectedDate;
-                                        final hasSlots = business
-                                            .slotsForDay(dOnly.weekday)
-                                            .isNotEmpty;
+                                        final hasSlots = _dayHasAnySlots(dOnly);
                                         return DayChip(
                                           day: _dayShort(dOnly),
                                           number: dOnly.day,

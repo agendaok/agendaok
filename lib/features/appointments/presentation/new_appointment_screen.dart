@@ -60,10 +60,27 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     setState(() {
       _user = user;
       _professionals = pros.where((p) => p.active).toList();
-      _configuredSlots = user?.slotsForDay(_date.weekday) ?? const [];
       _appointmentsOnDate = appts;
+      _recomputeConfigured();
       _loading = false;
     });
+  }
+
+  void _recomputeConfigured() {
+    final user = _user;
+    if (user == null) {
+      _configuredSlots = const [];
+      return;
+    }
+    if (_professional == null) {
+      _configuredSlots = user.slotsForDay(_date.weekday);
+    } else {
+      _configuredSlots = _slotResolver.effectiveSlotsForProfessional(
+        business: user,
+        professional: _professional,
+        dayOfWeek: _date.weekday,
+      );
+    }
   }
 
   Future<void> _pickDate() async {
@@ -80,8 +97,8 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     setState(() {
       _date = picked;
       _slot = null;
-      _configuredSlots = _user?.slotsForDay(picked.weekday) ?? const [];
       _appointmentsOnDate = appts;
+      _recomputeConfigured();
     });
   }
 
@@ -110,8 +127,6 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
   List<TimeSlot> _availableSlots() {
     if (_configuredSlots.isEmpty) return const [];
-    // Si hay profesionales pero ninguno seleccionado aún, mostramos todos
-    // los configurados (el validator del dropdown exige elegir uno).
     if (_professionals.isNotEmpty && _professional == null) {
       return [..._configuredSlots]
         ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
@@ -132,7 +147,6 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       return;
     }
 
-    // Validación final de disponibilidad
     if (_configuredSlots.isNotEmpty) {
       final free = _slotResolver.isFree(
         slot: _slot!,
@@ -163,7 +177,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       date: dateOnly,
       slot: _slot!,
       durationMin: 30,
-      status: AppointmentStatus.confirmed, // el dueño confirma al crear
+      status: AppointmentStatus.confirmed,
       createdAt: now,
       expireAt: dateOnly.add(const Duration(days: 1)),
     );
@@ -222,7 +236,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 children: [
-                  _SectionLabel('Cliente'),
+                  const _SectionLabel('Cliente'),
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _nameCtrl,
@@ -245,7 +259,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  _SectionLabel('Servicio'),
+                  const _SectionLabel('Servicio'),
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _serviceCtrl,
@@ -286,8 +300,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       onChanged: (v) {
                         setState(() {
                           _professional = v;
-                          // Si el slot seleccionado ya no está disponible
-                          // para este profesional, limpiarlo
+                          _recomputeConfigured();
                           if (_slot != null) {
                             final avail = _availableSlots();
                             if (!avail.contains(_slot)) {
@@ -301,7 +314,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                     const SizedBox(height: 20),
                   ],
 
-                  _SectionLabel('Fecha'),
+                  const _SectionLabel('Fecha'),
                   const SizedBox(height: 8),
                   _PickerTile(
                     icon: Icons.calendar_today_outlined,
@@ -311,7 +324,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  _SectionLabel('Horario'),
+                  const _SectionLabel('Horario'),
                   const SizedBox(height: 8),
                   if (hasConfiguredSlots)
                     if (available.isEmpty)

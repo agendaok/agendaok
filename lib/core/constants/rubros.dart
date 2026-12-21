@@ -27,6 +27,10 @@ class RubroVocab {
   final String resourceLabel;
   final String agendamiento;
 
+  /// Si los recursos de este rubro pueden tener horario propio.
+  /// En gastronomía (mesas) es false: las mesas usan el horario del negocio.
+  final bool resourceHasOwnSchedule;
+
   const RubroVocab({
     required this.cliente,
     required this.profesional,
@@ -35,6 +39,7 @@ class RubroVocab {
     required this.resourcePlural,
     required this.resourceLabel,
     required this.agendamiento,
+    this.resourceHasOwnSchedule = true,
   });
 
   static const _map = <Rubro, RubroVocab>{
@@ -91,6 +96,7 @@ class RubroVocab {
       resourcePlural: 'Añadir mesas',
       resourceLabel: 'mesa',
       agendamiento: 'Reserva',
+      resourceHasOwnSchedule: false,
     ),
     Rubro.servicios: RubroVocab(
       cliente: 'Cliente',

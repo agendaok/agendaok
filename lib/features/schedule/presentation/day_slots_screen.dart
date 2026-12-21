@@ -3,12 +3,28 @@ import 'package:go_router/go_router.dart';
 import '../../../core/scheduling/time_slot.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/app_user.dart';
+import '../../../data/models/professional.dart';
 import '../../../data/repositories/repositories.dart';
 
-class DaySlotsScreen extends StatefulWidget {
-  final int dayOfWeek; // 1 = Lunes ... 7 = Domingo
+class DayScheduleArgs {
+  final int dayOfWeek;
+  final Professional? professional;
 
-  const DaySlotsScreen({super.key, required this.dayOfWeek});
+  const DayScheduleArgs({
+    required this.dayOfWeek,
+    this.professional,
+  });
+}
+
+class DaySlotsScreen extends StatefulWidget {
+  final int dayOfWeek;
+  final Professional? professional;
+
+  const DaySlotsScreen({
+    super.key,
+    required this.dayOfWeek,
+    this.professional,
+  });
 
   @override
   State<DaySlotsScreen> createState() => _DaySlotsScreenState();
@@ -16,10 +32,16 @@ class DaySlotsScreen extends StatefulWidget {
 
 class _DaySlotsScreenState extends State<DaySlotsScreen> {
   AppUser? _user;
+  Professional? _professional;
   List<TimeSlot> _slots = [];
   bool _loading = true;
-  bool _hasChanges = false;
   bool _saving = false;
+  bool _hasChanges = false;
+
+  // Rango para "agregar varios"
+  TimeSlot _from = const TimeSlot(10, 0);
+  TimeSlot _to = const TimeSlot(19, 0);
+  int _intervalMin = 60;
 
   static const _dayNames = [
     'Lunes', 'Martes', 'Miércoles', 'Jueves',
@@ -27,6 +49,8 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
   ];
 
   String get _dayName => _dayNames[widget.dayOfWeek - 1];
+
+  bool get _isProfessional => widget.professional != null;
 
   @override
   void initState() {
@@ -36,71 +60,203 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
 
   Future<void> _load() async {
     final u = await Repositories.user().get();
+    Professional? pro = widget.professional;
+    if (pro != null) {
+      final all = await Repositories.professional().getAll();
+      for (final p in all) {
+        if (p.id == pro!.id) {
+          pro = p;
+          break;
+        }
+      }
+    }
+
+    List<TimeSlot> initial;
+    if (pro != null) {
+      initial = pro.weeklySchedule?[widget.dayOfWeek] ??
+          u?.slotsForDay(widget.dayOfWeek) ??
+          const [];
+    } else {
+      initial = u?.slotsForDay(widget.dayOfWeek) ?? const [];
+    }
+    initial = [...initial]
+      ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
+
     if (!mounted) return;
     setState(() {
       _user = u;
-      _slots = [...(u?.slotsForDay(widget.dayOfWeek) ?? const [])];
+      _professional = pro;
+      _slots = initial;
       _loading = false;
     });
   }
 
-  Future<void> _addSlot() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: const TimeOfDay(hour: 10, minute: 0),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
-    );
-    if (picked == null) return;
+  List<TimeSlot> _generate(TimeSlot from, TimeSlot to, int intervalMin) {
+    final result = <TimeSlot>[];
+    final start = from.minutesOfDay;
+    final end = to.minutesOfDay;
+    if (end < start) return result;
+    var cur = start;
+    while (cur <= end) {
+      result.add(TimeSlot(cur ~/ 60, cur % 60));
+      cur += intervalMin;
+    }
+    return result;
+  }
 
-    final newSlot = TimeSlot(picked.hour, picked.minute);
-    if (_slots.contains(newSlot)) {
-      if (!mounted) return;
+  void _generateRange() {
+    if (_to.minutesOfDay < _from.minutesOfDay) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ese horario ya está cargado')),
+        const SnackBar(content: Text('La hora "Hasta" debe ser mayor o igual a "Desde"')),
       );
       return;
     }
-
+    final newSlots = _generate(_from, _to, _intervalMin);
+    if (newSlots.isEmpty) return;
+    final merged = {..._slots, ...newSlots}.toList()
+      ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
     setState(() {
-      _slots.add(newSlot);
-      _slots.sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
+      _slots = merged;
       _hasChanges = true;
     });
   }
 
-  void _removeSlot(TimeSlot slot) {
+  void _removeSlot(TimeSlot s) {
     setState(() {
-      _slots.remove(slot);
+      _slots.remove(s);
       _hasChanges = true;
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool popAfter = true}) async {
     final user = _user;
     if (user == null || _saving) return;
-
     setState(() => _saving = true);
 
-    final newSchedule = Map<int, List<TimeSlot>>.from(user.weeklySchedule);
-    if (_slots.isEmpty) {
-      newSchedule.remove(widget.dayOfWeek);
-    } else {
-      newSchedule[widget.dayOfWeek] = [..._slots];
+    try {
+      final pro = _professional;
+      if (pro == null) {
+        // Horario del negocio
+        final newSchedule = Map<int, List<TimeSlot>>.from(user.weeklySchedule);
+        if (_slots.isEmpty) {
+          newSchedule.remove(widget.dayOfWeek);
+        } else {
+          newSchedule[widget.dayOfWeek] = [..._slots];
+        }
+        await Repositories.user()
+            .save(user.copyWith(weeklySchedule: newSchedule));
+      } else {
+        // Horario del profesional (override)
+        final newSchedule = Map<int, List<TimeSlot>>.from(pro.weeklySchedule ?? {});
+        newSchedule[widget.dayOfWeek] = [..._slots];
+        await Repositories.professional()
+            .upsert(pro.copyWith(weeklySchedule: newSchedule));
+      }
+      if (popAfter && mounted) context.pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
+  }
 
-    final updated = user.copyWith(weeklySchedule: newSchedule);
-    await Repositories.user().save(updated);
+  Future<void> _copyToOtherDays() async {
+    final selected = <int>{};
 
-    if (!mounted) return;
-    context.pop();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('Copiar a otros días'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Se copiarán los mismos turnos a los días elegidos.',
+                style: TextStyle(fontSize: 13, color: AppColors.gray),
+              ),
+              const SizedBox(height: 8),
+              for (var day = 1; day <= 7; day++)
+                if (day != widget.dayOfWeek)
+                  CheckboxListTile(
+                    value: selected.contains(day),
+                    onChanged: (v) => setDlg(() {
+                      if (v == true) {
+                        selected.add(day);
+                      } else {
+                        selected.remove(day);
+                      }
+                    }),
+                    title: Text(_dayNames[day - 1]),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    controlAffinity: ListTileControlAffinity.leading,
+                  ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: selected.isEmpty
+                  ? null
+                  : () => Navigator.of(ctx).pop(true),
+              child: const Text(
+                'Copiar',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || selected.isEmpty) return;
+
+    final user = _user;
+    if (user == null) return;
+
+    setState(() => _saving = true);
+    try {
+      final pro = _professional;
+      if (pro == null) {
+        final newSchedule = Map<int, List<TimeSlot>>.from(user.weeklySchedule);
+        if (_slots.isEmpty) {
+          newSchedule.remove(widget.dayOfWeek);
+        } else {
+          newSchedule[widget.dayOfWeek] = [..._slots];
+        }
+        for (final day in selected) {
+          if (_slots.isEmpty) {
+            newSchedule.remove(day);
+          } else {
+            newSchedule[day] = [..._slots];
+          }
+        }
+        await Repositories.user()
+            .save(user.copyWith(weeklySchedule: newSchedule));
+      } else {
+        final newSchedule =
+            Map<int, List<TimeSlot>>.from(pro.weeklySchedule ?? {});
+        newSchedule[widget.dayOfWeek] = [..._slots];
+        for (final day in selected) {
+          newSchedule[day] = [..._slots];
+        }
+        await Repositories.professional()
+            .upsert(pro.copyWith(weeklySchedule: newSchedule));
+      }
+      if (mounted) context.pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final pro = _professional;
+    final title = (_isProfessional && pro != null)
+        ? '$_dayName · ${pro.name}'
+        : _dayName;
 
     return Scaffold(
       appBar: AppBar(
@@ -108,7 +264,7 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
-        title: Text(_dayName),
+        title: Text(title),
         actions: [
           TextButton(
             onPressed: (!_hasChanges || _saving) ? null : _save,
@@ -135,109 +291,145 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
             : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                     children: [
-                      Expanded(
-                        child: _slots.isEmpty
-                            ? _Empty(onAdd: _addSlot)
-                            : ListView(
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                                children: [
-                                  Text(
-                                    '${_slots.length} horario${_slots.length == 1 ? '' : 's'} configurado${_slots.length == 1 ? '' : 's'}',
-                                    style: theme.textTheme.bodySmall
-                                        ?.copyWith(fontSize: 13),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: _slots
-                                        .map((s) => _SlotChip(
-                                              slot: s,
-                                              onRemove: () => _removeSlot(s),
-                                            ))
-                                        .toList(),
-                                  ),
-                                  const SizedBox(height: 24),
-                                  OutlinedButton.icon(
-                                    onPressed: _addSlot,
-                                    icon: const Icon(Icons.add_rounded,
-                                        size: 18),
-                                    label: const Text('Añadir horario'),
-                                    style: OutlinedButton.styleFrom(
-                                      minimumSize: const Size(0, 44),
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 18, vertical: 10),
-                                    ),
-                                  ),
-                                ],
+                      // Turnos configurados
+                      Text(
+                        'TURNOS CONFIGURADOS (${_slots.length})',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (_slots.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: theme.dividerColor,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.access_time_rounded,
+                                  size: 18, color: AppColors.gray),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Sin turnos para este día.',
+                                  style: theme.textTheme.bodySmall
+                                      ?.copyWith(fontSize: 12.5),
+                                ),
                               ),
+                            ],
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _slots
+                              .map((s) => _SlotChip(
+                                    slot: s,
+                                    onRemove: () => _removeSlot(s),
+                                  ))
+                              .toList(),
+                        ),
+
+                      const SizedBox(height: 28),
+
+                      // Agregar varios de una
+                      Text(
+                        'AGREGAR VARIOS DE UNA',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Elegí un rango y cada cuánto. Se generan todos los turnos de una.',
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _TimeDropdownField(
+                              label: 'Desde',
+                              value: _from,
+                              onChanged: (v) => setState(() => _from = v),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _TimeDropdownField(
+                              label: 'Hasta',
+                              value: _to,
+                              onChanged: (v) => setState(() => _to = v),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _IntervalDropdownField(
+                              value: _intervalMin,
+                              onChanged: (v) =>
+                                  setState(() => _intervalMin = v),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _generateRange,
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Generar'),
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 48),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 10),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 28),
+
+                      // Copiar a otros días
+                      Text(
+                        'COPIAR',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.8,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _copyToOtherDays,
+                        icon: const Icon(Icons.copy_all_rounded, size: 18),
+                        label: const Text('Copiar a otros días'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 10),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
       ),
-    );
-  }
-}
-
-class _Empty extends StatelessWidget {
-  final VoidCallback onAdd;
-  const _Empty({required this.onAdd});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      children: [
-        const SizedBox(height: 60),
-        Center(
-          child: Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color:
-                  isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
-            ),
-            child: const Icon(
-              Icons.access_time_rounded,
-              size: 32,
-              color: AppColors.blue,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'Sin horarios para este día',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Añadí uno o varios horarios para que estén disponibles al agendar.',
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 24),
-        Center(
-          child: OutlinedButton.icon(
-            onPressed: onAdd,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Añadir horario'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -281,6 +473,103 @@ class _SlotChip extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TimeDropdownField extends StatelessWidget {
+  final String label;
+  final TimeSlot value;
+  final ValueChanged<TimeSlot> onChanged;
+
+  const _TimeDropdownField({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  static final List<TimeSlot> _options = () {
+    final list = <TimeSlot>[];
+    for (var h = 6; h <= 23; h++) {
+      list.add(TimeSlot(h, 0));
+      list.add(TimeSlot(h, 30));
+    }
+    return list;
+  }();
+
+  @override
+  Widget build(BuildContext context) {
+    final safeValue = _options.contains(value) ? value : _options.first;
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: label,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<TimeSlot>(
+          value: safeValue,
+          isDense: true,
+          isExpanded: true,
+          items: _options
+              .map((t) => DropdownMenuItem(
+                    value: t,
+                    child: Text(t.formatted),
+                  ))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _IntervalDropdownField extends StatelessWidget {
+  final int value;
+  final ValueChanged<int> onChanged;
+
+  const _IntervalDropdownField({
+    required this.value,
+    required this.onChanged,
+  });
+
+  static const _options = <int, String>{
+    15: '15 min',
+    30: '30 min',
+    45: '45 min',
+    60: '1 hora',
+    90: '1 hora 30',
+    120: '2 horas',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final safeValue = _options.containsKey(value) ? value : 60;
+    return InputDecorator(
+      decoration: const InputDecoration(
+        labelText: 'Cada',
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        isDense: true,
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<int>(
+          value: safeValue,
+          isDense: true,
+          isExpanded: true,
+          items: _options.entries
+              .map((e) => DropdownMenuItem(
+                    value: e.key,
+                    child: Text(e.value),
+                  ))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) onChanged(v);
+          },
+        ),
       ),
     );
   }
