@@ -38,7 +38,6 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
   bool _saving = false;
   bool _hasChanges = false;
 
-  // Rango para "agregar varios"
   TimeSlot _from = const TimeSlot(10, 0);
   TimeSlot _to = const TimeSlot(19, 0);
   int _intervalMin = 60;
@@ -73,9 +72,11 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
 
     List<TimeSlot> initial;
     if (pro != null) {
-      initial = pro.weeklySchedule?[widget.dayOfWeek] ??
-          u?.slotsForDay(widget.dayOfWeek) ??
-          const [];
+      // IMPORTANTE: si el profesional no tiene override para ese día,
+      // arrancamos VACÍO. Si arrancáramos con los slots del negocio,
+      // al tocar "Generar" se mezclarían (unión) y el override quedaría
+      // contaminado con los turnos del negocio.
+      initial = pro.weeklySchedule?[widget.dayOfWeek] ?? const [];
     } else {
       initial = u?.slotsForDay(widget.dayOfWeek) ?? const [];
     }
@@ -107,7 +108,8 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
   void _generateRange() {
     if (_to.minutesOfDay < _from.minutesOfDay) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La hora "Hasta" debe ser mayor o igual a "Desde"')),
+        const SnackBar(
+            content: Text('La hora "Hasta" debe ser mayor o igual a "Desde"')),
       );
       return;
     }
@@ -128,6 +130,22 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
     });
   }
 
+  void _copyFromGeneral() {
+    final general = _user?.slotsForDay(widget.dayOfWeek) ?? const [];
+    if (general.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('El horario general para este día está vacío')),
+      );
+      return;
+    }
+    setState(() {
+      _slots = [...general]
+        ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
+      _hasChanges = true;
+    });
+  }
+
   Future<void> _save({bool popAfter = true}) async {
     final user = _user;
     if (user == null || _saving) return;
@@ -136,7 +154,6 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
     try {
       final pro = _professional;
       if (pro == null) {
-        // Horario del negocio
         final newSchedule = Map<int, List<TimeSlot>>.from(user.weeklySchedule);
         if (_slots.isEmpty) {
           newSchedule.remove(widget.dayOfWeek);
@@ -146,8 +163,8 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
         await Repositories.user()
             .save(user.copyWith(weeklySchedule: newSchedule));
       } else {
-        // Horario del profesional (override)
-        final newSchedule = Map<int, List<TimeSlot>>.from(pro.weeklySchedule ?? {});
+        final newSchedule =
+            Map<int, List<TimeSlot>>.from(pro.weeklySchedule ?? {});
         newSchedule[widget.dayOfWeek] = [..._slots];
         await Repositories.professional()
             .upsert(pro.copyWith(weeklySchedule: newSchedule));
@@ -257,6 +274,8 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
     final title = (_isProfessional && pro != null)
         ? '$_dayName · ${pro.name}'
         : _dayName;
+    final hasGeneral =
+        (_user?.slotsForDay(widget.dayOfWeek) ?? const []).isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -294,7 +313,6 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                     children: [
-                      // Turnos configurados
                       Text(
                         'TURNOS CONFIGURADOS (${_slots.length})',
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -321,7 +339,9 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  'Sin turnos para este día.',
+                                  _isProfessional
+                                      ? 'Sin horario propio para este día. Si no guardás nada, hereda el general.'
+                                      : 'Sin turnos para este día.',
                                   style: theme.textTheme.bodySmall
                                       ?.copyWith(fontSize: 12.5),
                                 ),
@@ -341,9 +361,25 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
                               .toList(),
                         ),
 
+                      if (_isProfessional && hasGeneral) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: _copyFromGeneral,
+                            icon: const Icon(Icons.copy_all_rounded, size: 16),
+                            label: const Text('Copiar del horario general'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 0, vertical: 4),
+                              minimumSize: const Size(0, 32),
+                            ),
+                          ),
+                        ),
+                      ],
+
                       const SizedBox(height: 28),
 
-                      // Agregar varios de una
                       Text(
                         'AGREGAR VARIOS DE UNA',
                         style: theme.textTheme.labelSmall?.copyWith(
@@ -405,7 +441,6 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
 
                       const SizedBox(height: 28),
 
-                      // Copiar a otros días
                       Text(
                         'COPIAR',
                         style: theme.textTheme.labelSmall?.copyWith(

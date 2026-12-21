@@ -14,31 +14,30 @@ class AppointmentCard extends StatelessWidget {
     required this.onTap,
   });
 
-  ({Color color, Color bg}) _statusPalette(bool isDark) {
+  Color _statusColor() {
     switch (appointment.status) {
       case AppointmentStatus.pending:
-        return (color: AppColors.warning, bg: AppColors.warningSoft(isDark));
+        return AppColors.warning;
       case AppointmentStatus.confirmed:
-        return (color: AppColors.green, bg: AppColors.greenSoft(isDark));
+        return AppColors.green;
       case AppointmentStatus.cancelled:
-        return (color: AppColors.danger, bg: AppColors.dangerSoft(isDark));
+        return AppColors.danger;
       case AppointmentStatus.done:
-        return (color: AppColors.gray, bg: AppColors.graySoft(isDark));
+        return AppColors.gray;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final p = _statusPalette(isDark);
+    final statusColor = _statusColor();
 
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
           child: Row(
             children: [
               Column(
@@ -46,9 +45,10 @@ class AppointmentCard extends StatelessWidget {
                 children: [
                   Text(
                     appointment.slot.formatted,
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontSize: 22,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontSize: 20,
                       fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -58,13 +58,13 @@ class AppointmentCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Container(
                 width: 1,
-                height: 44,
+                height: 40,
                 color: theme.dividerColor,
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,7 +73,10 @@ class AppointmentCard extends StatelessWidget {
                       appointment.clientName.isEmpty
                           ? 'Sin nombre'
                           : appointment.clientName,
-                      style: theme.textTheme.titleMedium,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
@@ -83,35 +86,40 @@ class AppointmentCard extends StatelessWidget {
                           appointment.serviceName,
                         Currency.format(appointment.price),
                       ].join(' · '),
-                      style: theme.textTheme.bodySmall,
+                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: p.bg,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  appointment.status.label,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: p.color,
-                    letterSpacing: 0.2,
+              const SizedBox(width: 6),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: statusColor,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Text(
+                    appointment.status.label,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: statusColor,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 2),
               const Icon(
                 Icons.chevron_right_rounded,
                 color: AppColors.gray,
-                size: 22,
+                size: 20,
               ),
             ],
           ),

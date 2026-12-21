@@ -195,7 +195,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'El vocabulario y las opciones de la app se adaptan a tu negocio.',
+                'Nos adaptamos a tu negocio.',
                 style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
               ),
               const SizedBox(height: 24),
