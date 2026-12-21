@@ -66,9 +66,14 @@ class _LoginScreenState extends State<LoginScreen> {
           password: password,
         );
       } else {
-        // Usuario nuevo → requiere PIN válido
+        // Usuario NO existe → flujo de registro con PIN
+        if (pin.isEmpty) {
+          throw 'No existe una cuenta con ese usuario. '
+              'Si ya tenés cuenta, revisá que esté bien escrito. '
+              'Si es tu primera vez, ingresá tu PIN de compra.';
+        }
         if (pin.length != 4) {
-          throw 'Ingresá el PIN de compra de 4 dígitos.';
+          throw 'El PIN debe tener 4 dígitos.';
         }
 
         final pinDoc = await fs.collection('purchase_codes').doc(pin).get();
@@ -91,6 +96,7 @@ class _LoginScreenState extends State<LoginScreen> {
           'uid': cred.user!.uid,
           'username': username,
           'rubro': null,
+          'rubroSet': false,
           'businessName': '',
           'whatsapp': '',
           'slotsEnabled': false,
@@ -111,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await TrialManager.clear();
 
       if (!mounted) return;
-      context.go('/onboarding'); // si ya tiene rubro, redirect salta a /dashboard
+      context.go('/onboarding');
     } on FirebaseAuthException catch (e) {
       String msg = 'No se pudo iniciar sesión';
       if (e.code == 'user-not-found') msg = 'Usuario no encontrado';
@@ -162,7 +168,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Logo placeholder
                     Center(
                       child: Container(
                         width: 64,

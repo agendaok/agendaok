@@ -8,6 +8,7 @@ import '../../data/repositories/repositories.dart';
 import '../../features/agenda/presentation/agenda_list_screen.dart';
 import '../../features/appointments/presentation/appointment_detail_screen.dart';
 import '../../features/appointments/presentation/new_appointment_screen.dart';
+import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/business/presentation/edit_business_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
@@ -35,16 +36,11 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) async {
     final loc = state.matchedLocation;
 
-    // Link público — siempre accesible
     if (loc.startsWith('/b/')) return null;
 
     final logged = _hasFirebaseSession;
 
-    // ─────────────────────────────────────────────
-    // MODO TRIAL (sin sesión Firebase)
-    // ─────────────────────────────────────────────
     if (!logged) {
-      // Trial expirado: solo /locked y /login permitidos
       final trialExpired = await TrialManager.isExpired();
       if (trialExpired) {
         if (loc == '/locked' || loc == '/login') return null;
@@ -53,12 +49,10 @@ final GoRouter appRouter = GoRouter(
 
       final user = await Repositories.user().get();
 
-      // Raíz → onboarding o dashboard según usuario
       if (loc == '/') {
         return user == null ? '/onboarding' : '/dashboard';
       }
 
-      // Sin usuario local todavía → solo onboarding, locked, login
       if (user == null) {
         if (loc == '/onboarding' || loc == '/locked' || loc == '/login') {
           return null;
@@ -66,21 +60,15 @@ final GoRouter appRouter = GoRouter(
         return '/onboarding';
       }
 
-      // Usuario existe → verificar si onboarding está completo
-      final needsOnboarding =
-          !user.rubroSet || user.businessName.isEmpty;
+      final needsOnboarding = !user.rubroSet || user.businessName.isEmpty;
       if (needsOnboarding) {
         return loc == '/onboarding' ? null : '/onboarding';
       }
 
-      // Onboarding completo → si está en /onboarding, mandarlo a /dashboard
       if (loc == '/onboarding') return '/dashboard';
       return null;
     }
 
-    // ─────────────────────────────────────────────
-    // MODO LOGUEADO (Firebase)
-    // ─────────────────────────────────────────────
     final user = await Repositories.user().get();
     final needsOnboarding =
         user == null || !user.rubroSet || user.businessName.isEmpty;
@@ -103,6 +91,9 @@ final GoRouter appRouter = GoRouter(
     GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),
     GoRoute(path: '/locked', builder: (_, __) => const LockedScreen()),
     GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+    GoRoute(
+        path: '/change-password',
+        builder: (_, __) => const ChangePasswordScreen()),
     GoRoute(
         path: '/new-appointment',
         builder: (_, __) => const NewAppointmentScreen()),

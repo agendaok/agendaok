@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/trial/trial_manager.dart';
 import '../../../data/models/app_user.dart';
@@ -120,10 +121,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _refresh();
   }
 
-  void _comingSoon(String what) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$what — próximamente')),
+  Future<void> _openChangePassword() async {
+    await context.push('/change-password');
+  }
+
+  Future<void> _openSupportWhatsapp() async {
+    final uri = Uri.parse(
+      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, necesito soporte de AGENDA OK.')}',
     );
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openBuyWhatsapp() async {
+    final uri = Uri.parse(
+      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, quiero comprar AGENDA OK para mi negocio.')}',
+    );
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {}
   }
 
   String _greeting() {
@@ -165,7 +186,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onAddResource: _openResources,
               onEditSchedule: _openSchedule,
               onEditBusiness: _openEditBusiness,
-              onChangePassword: () => _comingSoon('Cambiar contraseña'),
+              onChangePassword: _openChangePassword,
             ),
       body: SafeArea(
         bottom: false,
@@ -224,7 +245,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             if (_isTrial)
               _TrialBanner(
                 remaining: _trialLeft,
-                onBuy: () => _openWhatsapp(),
+                onBuy: _openBuyWhatsapp,
               ),
           ],
         ),
@@ -236,23 +257,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       bottomNavigationBar: _BottomBar(
-        onSupport: () => _comingSoon('Soporte técnico'),
+        onSupport: _openSupportWhatsapp,
         borderColor: isDark ? AppColors.grayDark : AppColors.grayLight,
       ),
     );
-  }
-
-  Future<void> _openWhatsapp() async {
-    const number = '595983069263';
-    const message = 'Hola, quiero comprar AGENDA OK para mi negocio.';
-    final uri = Uri.parse(
-      'https://wa.me/$number?text=${Uri.encodeComponent(message)}',
-    );
-    try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {}
   }
 }
 
@@ -501,7 +509,7 @@ class _BottomBar extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            'DESARROLLADO POR JPLABS',
+            AppConstants.developerFooter,
             style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 9.5,
               letterSpacing: 1.0,
