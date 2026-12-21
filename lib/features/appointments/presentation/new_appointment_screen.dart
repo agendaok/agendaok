@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/scheduling/slot_resolver.dart';
 import '../../../core/scheduling/time_slot.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/currency.dart';
@@ -18,6 +19,7 @@ class NewAppointmentScreen extends StatefulWidget {
 
 class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _slotResolver = const SlotResolver();
 
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
@@ -31,6 +33,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
   AppUser? _user;
   List<Professional> _professionals = const [];
   List<TimeSlot> _configuredSlots = const [];
+  List<Appointment> _appointmentsOnDate = const [];
   bool _loading = true;
   bool _saving = false;
 
@@ -40,14 +43,25 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _serviceCtrl.dispose();
+    _priceCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final user = await Repositories.user().get();
     final pros = await Repositories.professional().getAll();
+    final appts = await Repositories.appointment().getByDate(_date);
     if (!mounted) return;
     setState(() {
       _user = user;
       _professionals = pros.where((p) => p.active).toList();
       _configuredSlots = user?.slotsForDay(_date.weekday) ?? const [];
+      _appointmentsOnDate = appts;
       _loading = false;
     });
   }
@@ -58,13 +72,16 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       initialDate: _date,
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
       lastDate: DateTime.now().add(const Duration(days: 365)),
-      locale: const Locale('es'),
     );
     if (picked == null) return;
+
+    final appts = await Repositories.appointment().getByDate(picked);
+    if (!mounted) return;
     setState(() {
       _date = picked;
       _slot = null;
       _configuredSlots = _user?.slotsForDay(picked.weekday) ?? const [];
+      _appointmentsOnDate = appts;
     });
   }
 
@@ -74,7 +91,36 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       initialTime: const TimeOfDay(hour: 10, minute: 0),
     );
     if (picked == null) return;
-    setState(() => _slot = TimeSlot(picked.hour, picked.minute));
+
+    final slot = TimeSlot(picked.hour, picked.minute);
+    final free = _slotResolver.isFree(
+      slot: slot,
+      professionalId: _professional?.id,
+      appointmentsOnDate: _appointmentsOnDate,
+    );
+    if (!free) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ese horario ya está ocupado')),
+      );
+      return;
+    }
+    setState(() => _slot = slot);
+  }
+
+  List<TimeSlot> _availableSlots() {
+    if (_configuredSlots.isEmpty) return const [];
+    // Si hay profesionales pero ninguno seleccionado aún, mostramos todos
+    // los configurados (el validator del dropdown exige elegir uno).
+    if (_professionals.isNotEmpty && _professional == null) {
+      return [..._configuredSlots]
+        ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
+    }
+    return _slotResolver.availableSlots(
+      configuredSlots: _configuredSlots,
+      professionalId: _professional?.id,
+      appointmentsOnDate: _appointmentsOnDate,
+    );
   }
 
   Future<void> _save() async {
@@ -84,6 +130,21 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
         const SnackBar(content: Text('Elegí un horario')),
       );
       return;
+    }
+
+    // Validación final de disponibilidad
+    if (_configuredSlots.isNotEmpty) {
+      final free = _slotResolver.isFree(
+        slot: _slot!,
+        professionalId: _professional?.id,
+        appointmentsOnDate: _appointmentsOnDate,
+      );
+      if (!free) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ese horario ya está ocupado')),
+        );
+        return;
+      }
     }
 
     setState(() => _saving = true);
@@ -102,7 +163,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       date: dateOnly,
       slot: _slot!,
       durationMin: 30,
-      status: AppointmentStatus.pending,
+      status: AppointmentStatus.confirmed, // el dueño confirma al crear
       createdAt: now,
       expireAt: dateOnly.add(const Duration(days: 1)),
     );
@@ -111,15 +172,6 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
     if (!mounted) return;
     context.pop();
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _phoneCtrl.dispose();
-    _serviceCtrl.dispose();
-    _priceCtrl.dispose();
-    super.dispose();
   }
 
   String _fmtDate(DateTime d) =>
@@ -134,15 +186,15 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       return Scaffold(
         appBar: AppBar(
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
+            icon: const Icon(Icons.arrow_back_rounded),
             onPressed: () => context.pop(),
           ),
           title: const Text('Nuevo agendamiento'),
         ),
         body: const Center(
           child: SizedBox(
-            height: 24,
-            width: 24,
+            height: 22,
+            width: 22,
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
@@ -151,11 +203,12 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
     final hasProfessionals = _professionals.isNotEmpty;
     final hasConfiguredSlots = _configuredSlots.isNotEmpty;
+    final available = _availableSlots();
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
         title: const Text('Nuevo agendamiento'),
@@ -167,9 +220,8 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
             child: Form(
               key: _formKey,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
                 children: [
-                  // --- Cliente
                   _SectionLabel('Cliente'),
                   const SizedBox(height: 8),
                   TextFormField(
@@ -177,7 +229,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
                       hintText: 'Nombre y apellido',
-                      prefixIcon: Icon(Icons.person_outline),
+                      prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Requerido' : null,
@@ -193,7 +245,6 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // --- Servicio
                   _SectionLabel('Servicio'),
                   const SizedBox(height: 8),
                   TextFormField(
@@ -210,12 +261,11 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       hintText: 'Precio (Gs.)',
-                      prefixIcon: Icon(Icons.attach_money),
+                      prefixIcon: Icon(Icons.attach_money_rounded),
                     ),
                   ),
                   const SizedBox(height: 20),
 
-                  // --- Profesional (solo si hay)
                   if (hasProfessionals) ...[
                     _SectionLabel(
                       _user?.rubro.vocab.profesional ?? 'Profesional',
@@ -233,13 +283,24 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                                 child: Text(p.name),
                               ))
                           .toList(),
-                      onChanged: (v) => setState(() => _professional = v),
+                      onChanged: (v) {
+                        setState(() {
+                          _professional = v;
+                          // Si el slot seleccionado ya no está disponible
+                          // para este profesional, limpiarlo
+                          if (_slot != null) {
+                            final avail = _availableSlots();
+                            if (!avail.contains(_slot)) {
+                              _slot = null;
+                            }
+                          }
+                        });
+                      },
                       validator: (v) => v == null ? 'Requerido' : null,
                     ),
                     const SizedBox(height: 20),
                   ],
 
-                  // --- Fecha
                   _SectionLabel('Fecha'),
                   const SizedBox(height: 8),
                   _PickerTile(
@@ -250,15 +311,42 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // --- Hora
                   _SectionLabel('Horario'),
                   const SizedBox(height: 8),
                   if (hasConfiguredSlots)
-                    _SlotDropdown(
-                      slots: _configuredSlots,
-                      value: _slot,
-                      onChanged: (s) => setState(() => _slot = s),
-                    )
+                    if (available.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Theme.of(context).dividerColor,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.event_busy_outlined,
+                                color: AppColors.gray, size: 18),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'No hay horarios disponibles para esta fecha.',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(fontSize: 12.5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      _SlotDropdown(
+                        slots: available,
+                        value: _slot,
+                        onChanged: (s) => setState(() => _slot = s),
+                      )
                   else
                     _PickerTile(
                       icon: Icons.access_time,
@@ -298,12 +386,12 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      text,
+      text.toUpperCase(),
       style: const TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
         color: AppColors.gray,
-        letterSpacing: 0.3,
+        letterSpacing: 0.8,
       ),
     );
   }
@@ -326,11 +414,11 @@ class _PickerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: borderColor, width: 1),
         ),
         child: Row(
@@ -338,12 +426,10 @@ class _PickerTile extends StatelessWidget {
             Icon(icon, color: AppColors.gray, size: 20),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                text,
-                style: const TextStyle(fontSize: 14),
-              ),
+              child: Text(text, style: const TextStyle(fontSize: 14)),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.gray, size: 20),
+            const Icon(Icons.chevron_right_rounded,
+                color: AppColors.gray, size: 20),
           ],
         ),
       ),

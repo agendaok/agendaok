@@ -19,6 +19,7 @@ import '../../features/resources/presentation/resources_list_screen.dart';
 import '../../features/schedule/presentation/day_slots_screen.dart';
 import '../../features/schedule/presentation/schedule_screen.dart';
 import '../../features/trial/presentation/locked_screen.dart';
+import '../trial/trial_manager.dart';
 
 bool get _hasFirebaseSession {
   try {
@@ -34,34 +35,60 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) async {
     final loc = state.matchedLocation;
 
-    // Link público — siempre accesible, sin login ni onboarding
+    // Link público — siempre accesible
     if (loc.startsWith('/b/')) return null;
 
     final logged = _hasFirebaseSession;
-    final user = await Repositories.user().get();
 
-    // Modo trial (sin sesión Firebase)
+    // ─────────────────────────────────────────────
+    // MODO TRIAL (sin sesión Firebase)
+    // ─────────────────────────────────────────────
     if (!logged) {
-      // La raíz siempre redirige
+      // Trial expirado: solo /locked y /login permitidos
+      final trialExpired = await TrialManager.isExpired();
+      if (trialExpired) {
+        if (loc == '/locked' || loc == '/login') return null;
+        return '/locked';
+      }
+
+      final user = await Repositories.user().get();
+
+      // Raíz → onboarding o dashboard según usuario
       if (loc == '/') {
         return user == null ? '/onboarding' : '/dashboard';
       }
-      // Sin usuario local → solo onboarding, locked y login
+
+      // Sin usuario local todavía → solo onboarding, locked, login
       if (user == null) {
         if (loc == '/onboarding' || loc == '/locked' || loc == '/login') {
           return null;
         }
         return '/onboarding';
       }
-      // Con usuario local → todo accesible
+
+      // Usuario existe → verificar si onboarding está completo
+      final needsOnboarding =
+          !user.rubroSet || user.businessName.isEmpty;
+      if (needsOnboarding) {
+        return loc == '/onboarding' ? null : '/onboarding';
+      }
+
+      // Onboarding completo → si está en /onboarding, mandarlo a /dashboard
+      if (loc == '/onboarding') return '/dashboard';
       return null;
     }
 
-    // Modo logueado (Firebase)
-    final needsOnboarding = user == null || user.businessName.isEmpty;
+    // ─────────────────────────────────────────────
+    // MODO LOGUEADO (Firebase)
+    // ─────────────────────────────────────────────
+    final user = await Repositories.user().get();
+    final needsOnboarding =
+        user == null || !user.rubroSet || user.businessName.isEmpty;
+
     if (needsOnboarding) {
       return loc == '/onboarding' ? null : '/onboarding';
     }
+
     if (loc == '/onboarding' ||
         loc == '/' ||
         loc == '/login' ||

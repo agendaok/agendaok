@@ -9,7 +9,7 @@ class TrialManager {
   static const _duration = Duration(minutes: 30);
 
   /// Llamar una vez al iniciar la app si NO hay sesión Firebase.
-  /// Si ya había un trial guardado, no lo pisa.
+  /// Si ya había un trial guardado, no lo pisa (idempotente).
   static Future<void> start() async {
     final prefs = await SharedPreferences.getInstance();
     if (!prefs.containsKey(_keyStart)) {
@@ -17,19 +17,25 @@ class TrialManager {
     }
   }
 
-  /// Cuánto tiempo queda del trial. Negativo/cero = expiró.
+  /// Cuánto tiempo queda del trial. Si nunca arrancó, devuelve la duración
+  /// completa (para no expulsar a nadie sin haber usado nada).
   static Future<Duration> remaining() async {
     final prefs = await SharedPreferences.getInstance();
     final s = prefs.getInt(_keyStart);
-    if (s == null) return Duration.zero; // no arrancado = expirado por defecto
+    if (s == null) return _duration;
     final elapsed = DateTime.now().millisecondsSinceEpoch - s;
     final leftMs = _duration.inMilliseconds - elapsed;
     return Duration(milliseconds: leftMs);
   }
 
+  /// true solo si el trial arrancó Y expiró.
+  /// Si nunca arrancó (ej: usuario logueado), devuelve false.
   static Future<bool> isExpired() async {
-    final r = await remaining();
-    return r.inMilliseconds <= 0;
+    final prefs = await SharedPreferences.getInstance();
+    final s = prefs.getInt(_keyStart);
+    if (s == null) return false;
+    final elapsed = DateTime.now().millisecondsSinceEpoch - s;
+    return elapsed >= _duration.inMilliseconds;
   }
 
   /// Cuando el usuario compra y se loguea, se limpia el trial.

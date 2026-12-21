@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../data/models/app_user.dart';
@@ -29,14 +30,25 @@ class DrawerMenu extends StatelessWidget {
   });
 
   Future<void> _logout(BuildContext context) async {
+    bool wasFirebase = false;
     try {
-      if (FirebaseAuth.instance.currentUser != null) {
+      wasFirebase = FirebaseAuth.instance.currentUser != null;
+    } catch (_) {}
+
+    try {
+      if (wasFirebase) {
         await FirebaseAuth.instance.signOut();
       }
     } catch (_) {}
+
     await Repositories.user().clear();
+
     if (!context.mounted) return;
-    context.go('/onboarding');
+    if (wasFirebase) {
+      context.go('/login');
+    } else {
+      context.go('/onboarding');
+    }
   }
 
   String _initials(String name) {
@@ -59,7 +71,7 @@ class DrawerMenu extends StatelessWidget {
       return;
     }
 
-    final url = 'https://agendaok.web.app/b/$uid';
+    final url = '${AppConstants.publicBaseUrl}/b/$uid';
     final shareText =
         'Reservá tu turno en ${user.businessName.isEmpty ? 'mi negocio' : user.businessName}: $url';
 
@@ -298,7 +310,7 @@ class DrawerMenu extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.all(16),
               child: Text(
-                'DESARROLLADO POR JPLABS',
+                AppConstants.developerFooter,
                 style: theme.textTheme.labelSmall?.copyWith(
                   fontSize: 9.5,
                   letterSpacing: 1.0,
