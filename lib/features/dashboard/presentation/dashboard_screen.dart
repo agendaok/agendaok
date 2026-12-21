@@ -206,7 +206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final user = _user;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
         key: _scaffoldKey,
         drawer: user == null
@@ -308,20 +308,33 @@ class _DashboardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? Colors.black : Colors.white;
+    final iconColor = isDark ? Colors.white : Colors.black;
+
+    // ⚠️ AJUSTÁ SEGÚN TU LOGO:
+    // Si logodark.webp tiene letras NEGRAS (para verse sobre blanco):
+    //   dejá la línea tal cual (isDark ? logo.webp : logodark.webp)
+    // Si logodark.webp tiene letras BLANCAS (para verse sobre negro):
+    //   invertila → isDark ? 'assets/logodark.webp' : 'assets/logo.webp'
+    final logoPath = isDark
+        ? 'assets/logo.webp'
+        : 'assets/logodark.webp';
+
     return Container(
-      color: Colors.black,
+      color: bg,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 56,
+          height: 60,
           child: Row(
             children: [
               SizedBox(
                 width: 48,
                 child: IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.menu_rounded,
-                    color: Colors.white,
+                    color: iconColor,
                     size: 24,
                   ),
                   onPressed: onMenuTap,
@@ -330,10 +343,14 @@ class _DashboardHeader extends StatelessWidget {
               ),
               Expanded(
                 child: Center(
-                  child: Image.asset(
-                    'assets/logo.webp',
-                    height: 28,
-                    fit: BoxFit.contain,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: Image.asset(
+                      logoPath,
+                      height: 38,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
                 ),
               ),
@@ -367,9 +384,10 @@ class _TrialTimerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     const totalSeconds = 30 * 60;
-    final fraction =
-        (remaining.inSeconds / totalSeconds).clamp(0.0, 1.0);
+    final fraction = (remaining.inSeconds / totalSeconds).clamp(0.0, 1.0);
 
     Color color;
     if (remaining.inMinutes < 1) {
@@ -397,7 +415,9 @@ class _TrialTimerButton extends StatelessWidget {
                 child: CircularProgressIndicator(
                   value: fraction,
                   strokeWidth: 2.5,
-                  backgroundColor: Colors.white.withValues(alpha: 0.15),
+                  backgroundColor: isDark
+                      ? Colors.white.withValues(alpha: 0.15)
+                      : Colors.black.withValues(alpha: 0.08),
                   color: color,
                 ),
               ),
