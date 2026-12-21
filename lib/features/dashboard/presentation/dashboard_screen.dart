@@ -159,20 +159,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final mm = left.inMinutes.clamp(0, 99).toString().padLeft(2, '0');
     final ss = (left.inSeconds % 60).clamp(0, 59).toString().padLeft(2, '0');
 
-    final goBuy = await showDialog<bool>(
+    final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Modo prueba'),
-        content: Text(
-          'Te quedan $mm:$ss de prueba.\n¿Te gusta AGENDA OK? Compralo y desbloqueá todo.',
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Te quedan $mm:$ss de prueba.\n¿Te gusta AGENDA OK? Compralo y desbloqueá todo.',
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop('login'),
+              child: const Text('Ya compré, ingresar'),
+            ),
+          ],
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Cerrar'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Navigator.of(ctx).pop('buy'),
             child: const Text(
               'Comprar',
               style: TextStyle(
@@ -184,7 +195,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
     );
-    if (goBuy == true) await _openBuyWhatsapp();
+
+    if (!mounted) return;
+    if (result == 'buy') {
+      await _openBuyWhatsapp();
+    } else if (result == 'login') {
+      context.go('/login');
+    }
   }
 
   String _fmtToday() {
@@ -312,11 +329,8 @@ class _DashboardHeader extends StatelessWidget {
     final bg = isDark ? Colors.black : Colors.white;
     final iconColor = isDark ? Colors.white : Colors.black;
 
-    // ⚠️ AJUSTÁ SEGÚN TU LOGO:
-    // Si logodark.webp tiene letras NEGRAS (para verse sobre blanco):
-    //   dejá la línea tal cual (isDark ? logo.webp : logodark.webp)
-    // Si logodark.webp tiene letras BLANCAS (para verse sobre negro):
-    //   invertila → isDark ? 'assets/logodark.webp' : 'assets/logo.webp'
+    // logodark.webp = letras oscuras → se usa en MODO CLARO (header blanco)
+    // logo.webp     = letras claras/grises → se usa en MODO OSCURO (header negro)
     final logoPath = isDark
         ? 'assets/logo.webp'
         : 'assets/logodark.webp';
@@ -342,12 +356,11 @@ class _DashboardHeader extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 200),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Center(
                     child: Image.asset(
                       logoPath,
-                      height: 38,
                       fit: BoxFit.contain,
                       filterQuality: FilterQuality.high,
                     ),
