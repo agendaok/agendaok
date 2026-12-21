@@ -147,6 +147,18 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       return;
     }
 
+    // Validación 1: el slot debe estar dentro del horario efectivo
+    // (del profesional si tiene override, o del negocio si hereda).
+    if (_configuredSlots.isNotEmpty && !_configuredSlots.contains(_slot)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ese horario no está en la agenda del profesional'),
+        ),
+      );
+      return;
+    }
+
+    // Validación 2: el slot no debe estar ocupado por otra cita.
     if (_configuredSlots.isNotEmpty) {
       final free = _slotResolver.isFree(
         slot: _slot!,
@@ -218,6 +230,14 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     final hasProfessionals = _professionals.isNotEmpty;
     final hasConfiguredSlots = _configuredSlots.isNotEmpty;
     final available = _availableSlots();
+
+    // Key dinámica para forzar rebuild del dropdown de horario cuando
+    // cambia el profesional o la fecha. Sin esto, DropdownButtonFormField
+    // mantiene el "initialValue" viejo y el visual no se actualiza.
+    final slotDropdownKey = ValueKey(
+      '${_professional?.id ?? "none"}|${_date.toIso8601String()}|'
+      '${_configuredSlots.length}|${available.length}',
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -301,6 +321,8 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         setState(() {
                           _professional = v;
                           _recomputeConfigured();
+                          // Si el horario seleccionado ya no está disponible
+                          // para el nuevo profesional, se limpia.
                           if (_slot != null) {
                             final avail = _availableSlots();
                             if (!avail.contains(_slot)) {
@@ -356,9 +378,14 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       )
                     else
                       _SlotDropdown(
+                        key: slotDropdownKey,
                         slots: available,
                         value: _slot,
-                        onChanged: (s) => setState(() => _slot = s),
+                        onChanged: (s) {
+                          if (s == null) return;
+                          if (!available.contains(s)) return;
+                          setState(() => _slot = s);
+                        },
                       )
                   else
                     _PickerTile(
@@ -456,6 +483,7 @@ class _SlotDropdown extends StatelessWidget {
   final ValueChanged<TimeSlot?> onChanged;
 
   const _SlotDropdown({
+    super.key,
     required this.slots,
     required this.value,
     required this.onChanged,
@@ -463,8 +491,12 @@ class _SlotDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Si el value actual no está en slots, lo tratamos como null para que
+    // no quede un valor inválido seleccionado.
+    final safeValue = (value != null && slots.contains(value)) ? value : null;
+
     return DropdownButtonFormField<TimeSlot>(
-      initialValue: value,
+      initialValue: safeValue,
       decoration: const InputDecoration(
         hintText: 'Elegir horario',
         prefixIcon: Icon(Icons.access_time),
