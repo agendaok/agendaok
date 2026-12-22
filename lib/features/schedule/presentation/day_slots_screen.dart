@@ -72,7 +72,7 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
       final all = await Repositories.professional().getAll();
 
       for (final p in all) {
-        if (p.id == pro.id) {
+        if (p.id == pro?.id) {
           pro = p;
           break;
         }

@@ -47,7 +47,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       final all = await Repositories.professional().getAll();
 
       for (final p in all) {
-        if (p.id == pro.id) {
+        if (p.id == pro?.id) {
           pro = p;
           break;
         }
