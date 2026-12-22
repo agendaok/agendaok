@@ -55,7 +55,6 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final vocab = _user?.rubro.vocab;
     final title = vocab?.profesionales ?? 'Recursos';
     final showSchedule = vocab?.resourceHasOwnSchedule ?? true;
@@ -113,6 +112,7 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
         onPressed: () => _openForm(),
         icon: const Icon(Icons.add_rounded, size: 22),
         label: Text(vocab?.resourceSingular ?? 'Añadir'),
+        shape: const StadiumBorder(),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
