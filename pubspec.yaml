@@ -1,3 +1,4 @@
+
 name: agendaok
 description: "AGENDA OK - Sistema de agendamiento multi-rubro"
 publish_to: 'none'
@@ -9,6 +10,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
+  flutter_web_plugins:
+    sdk: flutter
+
   cupertino_icons: ^1.0.8
   firebase_core: ^3.10.0
   firebase_auth: ^5.4.0
@@ -25,6 +30,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
   assets:
     - assets/logo.webp
     - assets/logodark.webp
