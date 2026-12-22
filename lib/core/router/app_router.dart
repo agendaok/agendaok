@@ -34,9 +34,11 @@ bool get _hasFirebaseSession {
 final GoRouter appRouter = GoRouter(
   initialLocation: '/',
   redirect: (context, state) async {
-    final loc = state.matchedLocation;
+    final loc = state.uri.path;
 
-    if (loc.startsWith('/b/')) return null;
+if (loc == '/b' || loc.startsWith('/b/')) {
+  return null;
+}
 
     final logged = _hasFirebaseSession;
 
