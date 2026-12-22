@@ -209,7 +209,7 @@ class DrawerMenu extends StatelessWidget {
                 children: [
                   _Item(
                     icon: Icons.add_circle_outline_rounded,
-                    label: 'Nuevo ${vocab.agendamiento.toLowerCase()}',
+                    label: vocab.agendamientoAction,
                     onTap: () {
                       Navigator.of(context).pop();
                       onNewAppointment();

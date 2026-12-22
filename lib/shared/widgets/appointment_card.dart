@@ -32,6 +32,15 @@ class AppointmentCard extends StatelessWidget {
     final theme = Theme.of(context);
     final statusColor = _statusColor();
 
+    final subtitleParts = <String>[];
+    if (appointment.serviceName.isNotEmpty) {
+      subtitleParts.add(appointment.serviceName);
+    }
+    if (appointment.price > 0) {
+      subtitleParts.add(Currency.format(appointment.price));
+    }
+    final subtitle = subtitleParts.join(' · ');
+
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -40,23 +49,13 @@ class AppointmentCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
           child: Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    appointment.slot.formatted,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${appointment.durationMin} min',
-                    style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
-                  ),
-                ],
+              Text(
+                appointment.slot.formatted,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
               ),
               const SizedBox(width: 14),
               Container(
@@ -79,16 +78,15 @@ class AppointmentCard extends StatelessWidget {
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      [
-                        if (appointment.serviceName.isNotEmpty)
-                          appointment.serviceName,
-                        Currency.format(appointment.price),
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(fontSize: 12),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
                 ),
               ),

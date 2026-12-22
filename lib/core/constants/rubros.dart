@@ -26,10 +26,25 @@ class RubroVocab {
   final String resourcePlural;
   final String resourceLabel;
   final String agendamiento;
-
-  /// Si los recursos de este rubro pueden tener horario propio.
-  /// En gastronomía (mesas) es false: las mesas usan el horario del negocio.
+  final String agendamientoAction;
   final bool resourceHasOwnSchedule;
+
+  // Servicio / motivo
+  final String serviceLabel;
+  final String serviceHint;
+  final bool serviceRequired;
+
+  // Extras
+  final bool showPetInfo;
+  final bool showVisitType;
+  final bool showPartySize;
+  final bool showNotes;
+
+  final String notesLabel;
+  final String notesHint;
+
+  final List<String> visitTypeOptions;
+  final List<String> petAlertOptions;
 
   const RubroVocab({
     required this.cliente,
@@ -39,7 +54,19 @@ class RubroVocab {
     required this.resourcePlural,
     required this.resourceLabel,
     required this.agendamiento,
+    required this.agendamientoAction,
     this.resourceHasOwnSchedule = true,
+    required this.serviceLabel,
+    required this.serviceHint,
+    this.serviceRequired = false,
+    this.showPetInfo = false,
+    this.showVisitType = false,
+    this.showPartySize = false,
+    this.showNotes = false,
+    this.notesLabel = 'Notas',
+    this.notesHint = '',
+    this.visitTypeOptions = const [],
+    this.petAlertOptions = const [],
   });
 
   static const _map = <Rubro, RubroVocab>{
@@ -50,16 +77,31 @@ class RubroVocab {
       resourceSingular: 'Añadir estilista',
       resourcePlural: 'Añadir estilistas',
       resourceLabel: 'estilista',
-      agendamiento: 'Cita',
+      agendamiento: 'Agendamiento',
+      agendamientoAction: 'Nuevo agendamiento',
+      serviceLabel: 'Servicio',
+      serviceHint: 'Ej: Corte de pelo',
     ),
     Rubro.veterinaria: RubroVocab(
       cliente: 'Dueño',
-      profesional: 'Veterinario',
-      profesionales: 'Veterinarios',
-      resourceSingular: 'Añadir veterinario',
-      resourcePlural: 'Añadir veterinarios',
-      resourceLabel: 'veterinario',
+      profesional: 'Profesional',
+      profesionales: 'Profesionales',
+      resourceSingular: 'Añadir profesional',
+      resourcePlural: 'Añadir profesionales',
+      resourceLabel: 'profesional',
       agendamiento: 'Consulta',
+      agendamientoAction: 'Nueva consulta',
+      serviceLabel: 'Servicio',
+      serviceHint: 'Ej: Vacuna, Control',
+      showPetInfo: true,
+      petAlertOptions: [
+        'Alérgico',
+        'Miedo / Ansioso',
+        'Bravo / Agresivo',
+        'Cachorro / Joven',
+        'Geriátrico / Senior',
+        'Enfermo / Post-operatorio',
+      ],
     ),
     Rubro.salud: RubroVocab(
       cliente: 'Paciente',
@@ -69,15 +111,25 @@ class RubroVocab {
       resourcePlural: 'Añadir profesionales',
       resourceLabel: 'profesional',
       agendamiento: 'Consulta',
+      agendamientoAction: 'Nueva consulta',
+      serviceLabel: 'Motivo de consulta',
+      serviceHint: 'Ej: Dolor de cabeza',
+      serviceRequired: true,
+      showNotes: true,
+      notesLabel: 'Alertas para el profesional',
+      notesHint: 'Ej: Alergias, medicación, viene con acompañante',
     ),
     Rubro.deporte: RubroVocab(
       cliente: 'Socio',
-      profesional: 'Entrenador',
-      profesionales: 'Entrenadores',
-      resourceSingular: 'Añadir entrenador',
-      resourcePlural: 'Añadir entrenadores',
-      resourceLabel: 'entrenador',
-      agendamiento: 'Clase',
+      profesional: 'Recurso',
+      profesionales: 'Recursos',
+      resourceSingular: 'Añadir recurso',
+      resourcePlural: 'Añadir recursos',
+      resourceLabel: 'recurso',
+      agendamiento: 'Agendamiento',
+      agendamientoAction: 'Nuevo agendamiento',
+      serviceLabel: 'Servicio',
+      serviceHint: 'Ej: Clase de spinning',
     ),
     Rubro.comercio: RubroVocab(
       cliente: 'Cliente',
@@ -87,15 +139,29 @@ class RubroVocab {
       resourcePlural: 'Añadir vendedores',
       resourceLabel: 'vendedor',
       agendamiento: 'Visita',
+      agendamientoAction: 'Nueva visita',
+      serviceLabel: 'Motivo de agendamiento',
+      serviceHint: 'Ej: Consultar por talle',
+      showVisitType: true,
+      visitTypeOptions: [
+        'Compra / Asesoría',
+        'Retiro de pedido',
+        'Cambio / Devolución',
+        'Consulta general',
+      ],
     ),
     Rubro.gastronomia: RubroVocab(
       cliente: 'Cliente',
-      profesional: 'Mesa',
-      profesionales: 'Mesas',
-      resourceSingular: 'Añadir mesa',
-      resourcePlural: 'Añadir mesas',
-      resourceLabel: 'mesa',
+      profesional: 'Recurso',
+      profesionales: 'Recursos',
+      resourceSingular: 'Añadir recurso',
+      resourcePlural: 'Añadir recursos',
+      resourceLabel: 'recurso',
       agendamiento: 'Reserva',
+      agendamientoAction: 'Nueva reserva',
+      serviceLabel: 'Ocasión',
+      serviceHint: 'Ej: Cumpleaños, Aniversario',
+      showPartySize: true,
       resourceHasOwnSchedule: false,
     ),
     Rubro.servicios: RubroVocab(
@@ -106,6 +172,9 @@ class RubroVocab {
       resourcePlural: 'Añadir técnicos',
       resourceLabel: 'técnico',
       agendamiento: 'Servicio',
+      agendamientoAction: 'Nuevo servicio',
+      serviceLabel: 'Servicio',
+      serviceHint: 'Ej: Instalación eléctrica',
     ),
     Rubro.otros: RubroVocab(
       cliente: 'Cliente',
@@ -115,6 +184,9 @@ class RubroVocab {
       resourcePlural: 'Añadir recursos',
       resourceLabel: 'recurso',
       agendamiento: 'Agendamiento',
+      agendamientoAction: 'Nuevo agendamiento',
+      serviceLabel: 'Servicio',
+      serviceHint: 'Ej: Detalle',
     ),
   };
 

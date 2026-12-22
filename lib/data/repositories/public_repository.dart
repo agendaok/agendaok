@@ -4,9 +4,6 @@ import '../models/appointment.dart';
 import '../models/appointment_status.dart';
 import '../models/professional.dart';
 
-/// Repositorio para el LINK PÚBLICO (cliente sin login).
-/// Lee de Firestore directamente usando el uid del dueño.
-/// Las reglas de Firestore permiten lectura pública para esto.
 class PublicRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
@@ -45,6 +42,10 @@ class PublicRepository {
     required String clientPhone,
     required DateTime date,
     required dynamic slot,
+    String serviceName = '',
+    String? petName,
+    String? visitType,
+    int? partySize,
   }) async {
     final now = DateTime.now();
     final dateOnly = DateTime(date.year, date.month, date.day);
@@ -56,14 +57,16 @@ class PublicRepository {
       professionalId: professionalId,
       clientName: clientName,
       clientPhone: clientPhone,
-      serviceName: '',
+      serviceName: serviceName,
       price: 0,
       date: dateOnly,
       slot: slot,
-      durationMin: 30,
       status: AppointmentStatus.pending,
       createdAt: now,
       expireAt: dateOnly.add(const Duration(days: 1)),
+      petName: petName,
+      visitType: visitType,
+      partySize: partySize,
     );
 
     await docRef.set({...appointment.toJson(), 'ownerUid': ownerUid});

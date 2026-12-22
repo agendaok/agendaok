@@ -51,8 +51,14 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
   }
 
   String _fmtDate(DateTime d) {
-    const dias = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
-    const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const dias = [
+      'Lunes', 'Martes', 'Miércoles', 'Jueves',
+      'Viernes', 'Sábado', 'Domingo'
+    ];
+    const meses = [
+      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+      'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+    ];
     return '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]} ${d.year}';
   }
 
@@ -183,6 +189,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final a = _appointment;
+    final vocab = _user?.rubro.vocab;
 
     if (a == null) {
       return Scaffold(
@@ -208,6 +215,13 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
         a.status == AppointmentStatus.confirmed;
     final canDone = a.status == AppointmentStatus.confirmed;
 
+    final hasServiceSection = a.serviceName.isNotEmpty || a.price > 0;
+    final hasExtras = (a.visitType?.isNotEmpty == true) ||
+        (a.petName?.isNotEmpty == true) ||
+        (a.petAlerts?.isNotEmpty == true) ||
+        (a.partySize != null) ||
+        (a.notes?.isNotEmpty == true);
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -230,7 +244,7 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
               children: [
-                // Hero: fecha + hora + estado
+                // Header
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
@@ -272,18 +286,13 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                         a.slot.formatted,
                         style: theme.textTheme.displaySmall,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${a.durationMin} minutos',
-                        style: theme.textTheme.bodySmall,
-                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 24),
 
-                // Datos del cliente
-                _SectionTitle('Cliente'),
+                // Cliente
+                const _SectionTitle('Cliente'),
                 const SizedBox(height: 8),
                 _InfoRow(
                   icon: Icons.person_outline_rounded,
@@ -296,19 +305,65 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                   value: a.clientPhone.isEmpty ? '—' : a.clientPhone,
                 ),
 
-                const SizedBox(height: 20),
-                _SectionTitle('Servicio'),
-                const SizedBox(height: 8),
-                _InfoRow(
-                  icon: Icons.design_services_outlined,
-                  label: 'Detalle',
-                  value: a.serviceName.isEmpty ? '—' : a.serviceName,
-                ),
-                _InfoRow(
-                  icon: Icons.attach_money_rounded,
-                  label: 'Precio',
-                  value: Currency.format(a.price),
-                ),
+                // Servicio (dinámico)
+                if (hasServiceSection) ...[
+                  const SizedBox(height: 20),
+                  _SectionTitle(
+                    (vocab?.serviceLabel ?? 'Servicio').toUpperCase(),
+                  ),
+                  const SizedBox(height: 8),
+                  if (a.serviceName.isNotEmpty)
+                    _InfoRow(
+                      icon: Icons.design_services_outlined,
+                      label: 'Detalle',
+                      value: a.serviceName,
+                    ),
+                  if (a.price > 0)
+                    _InfoRow(
+                      icon: Icons.attach_money_rounded,
+                      label: 'Precio',
+                      value: Currency.format(a.price),
+                    ),
+                ],
+
+                // Extras (dinámicos)
+                if (hasExtras) ...[
+                  const SizedBox(height: 20),
+                  const _SectionTitle('Detalles'),
+                  const SizedBox(height: 8),
+                  if (a.visitType?.isNotEmpty == true)
+                    _InfoRow(
+                      icon: Icons.category_outlined,
+                      label: 'Tipo',
+                      value: a.visitType!,
+                    ),
+                  if (a.petName?.isNotEmpty == true)
+                    _InfoRow(
+                      icon: Icons.pets_outlined,
+                      label: 'Mascota',
+                      value: a.petName!,
+                    ),
+                  if (a.petAlerts?.isNotEmpty == true)
+                    _InfoRow(
+                      icon: Icons.warning_amber_outlined,
+                      label: 'Alertas',
+                      value: a.petAlerts!.join(', '),
+                      multiline: true,
+                    ),
+                  if (a.partySize != null)
+                    _InfoRow(
+                      icon: Icons.group_outlined,
+                      label: 'Comensales',
+                      value: '${a.partySize}',
+                    ),
+                  if (a.notes?.isNotEmpty == true)
+                    _InfoRow(
+                      icon: Icons.notes_rounded,
+                      label: vocab?.notesLabel ?? 'Notas',
+                      value: a.notes!,
+                      multiline: true,
+                    ),
+                ],
 
                 const SizedBox(height: 28),
 
@@ -346,7 +401,8 @@ class _AppointmentDetailScreenState extends State<AppointmentDetailScreen> {
                     label: const Text(
                       'Cancelar turno',
                       style: TextStyle(
-                          color: AppColors.danger, fontWeight: FontWeight.w600),
+                          color: AppColors.danger,
+                          fontWeight: FontWeight.w600),
                     ),
                   ),
               ],
@@ -366,7 +422,7 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Text(
-      text.toUpperCase(),
+      text,
       style: theme.textTheme.labelSmall?.copyWith(
         fontSize: 11,
         fontWeight: FontWeight.w700,
@@ -380,11 +436,13 @@ class _InfoRow extends StatelessWidget {
   final IconData icon;
   final String label;
   final String value;
+  final bool multiline;
 
   const _InfoRow({
     required this.icon,
     required this.label,
     required this.value,
+    this.multiline = false,
   });
 
   @override
@@ -393,8 +451,16 @@ class _InfoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 9),
       child: Row(
+        crossAxisAlignment: multiline
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 18, color: AppColors.gray),
+          Padding(
+            padding: multiline
+                ? const EdgeInsets.only(top: 2)
+                : EdgeInsets.zero,
+            child: Icon(icon, size: 18, color: AppColors.gray),
+          ),
           const SizedBox(width: 12),
           SizedBox(
             width: 90,
@@ -408,7 +474,7 @@ class _InfoRow extends StatelessWidget {
               value,
               style: theme.textTheme.bodyMedium
                   ?.copyWith(fontWeight: FontWeight.w500),
-              overflow: TextOverflow.ellipsis,
+              overflow: multiline ? null : TextOverflow.ellipsis,
             ),
           ),
         ],

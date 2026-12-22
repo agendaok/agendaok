@@ -21,8 +21,14 @@ class PublicBookingScreen extends StatefulWidget {
 class _PublicBookingScreenState extends State<PublicBookingScreen> {
   final _repo = PublicRepository();
   final _slotResolver = const SlotResolver();
+
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  final _serviceCtrl = TextEditingController();
+  final _petNameCtrl = TextEditingController();
+  final _partySizeCtrl = TextEditingController();
+
+  String? _visitType;
 
   AppUser? _business;
   List<Professional> _professionals = [];
@@ -47,6 +53,9 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   void dispose() {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
+    _serviceCtrl.dispose();
+    _petNameCtrl.dispose();
+    _partySizeCtrl.dispose();
     super.dispose();
   }
 
@@ -163,7 +172,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     );
   }
 
-  Future<String?> _pickProfessionalForSlot(DateTime date, TimeSlot slot) async {
+  Future<String?> _pickProfessionalForSlot(
+      DateTime date, TimeSlot slot) async {
     final business = _business;
     if (business == null) return null;
     final onDate = _appointmentsOn(date);
@@ -187,9 +197,11 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     if (_submitting) return;
     final business = _business;
     if (business == null) return;
+    final vocab = business.rubro.vocab;
 
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim();
+    final service = _serviceCtrl.text.trim();
 
     if (name.length < 2) {
       _snack('Poné tu nombre');
@@ -197,6 +209,14 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     }
     if (phone.replaceAll(RegExp(r'[^\d]'), '').length < 8) {
       _snack('Poné un WhatsApp válido');
+      return;
+    }
+    if (vocab.serviceRequired && service.isEmpty) {
+      _snack('Completá ${vocab.serviceLabel.toLowerCase()}');
+      return;
+    }
+    if (vocab.showVisitType && (_visitType == null || _visitType!.isEmpty)) {
+      _snack('Elegí el tipo de agendamiento');
       return;
     }
     if (_selectedSlot == null) {
@@ -219,6 +239,11 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       professionalId = picked;
     }
 
+    final partySizeText = _partySizeCtrl.text.trim();
+    final partySize =
+        partySizeText.isEmpty ? null : int.tryParse(partySizeText);
+    final petNameText = _petNameCtrl.text.trim();
+
     setState(() => _submitting = true);
     try {
       final created = await _repo.createPendingAppointment(
@@ -228,6 +253,10 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         clientPhone: phone,
         date: _selectedDate,
         slot: _selectedSlot,
+        serviceName: service,
+        petName: petNameText.isEmpty ? null : petNameText,
+        visitType: _visitType,
+        partySize: partySize,
       );
       if (!mounted) return;
       context.pushReplacement(
@@ -263,8 +292,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final business = _business;
+    final vocab = business?.rubro.vocab;
 
     return Scaffold(
       body: SafeArea(
@@ -305,9 +334,11 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                             business.whatsapp),
                                   )
                                 else ...[
+                                  // Profesional
                                   if (_professionals.length > 1) ...[
-                                    const SectionLabel(
-                                        '¿Con quién querés atenderte?'),
+                                    SectionLabel(
+                                      '¿Con quién querés atenderte?',
+                                    ),
                                     const SizedBox(height: 10),
                                     Wrap(
                                       spacing: 8,
@@ -370,6 +401,83 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                     ),
                                     const SizedBox(height: 24),
                                   ],
+
+                                  // Tipo de visita (Comercio)
+                                  if (vocab?.showVisitType == true) ...[
+                                    const SectionLabel(
+                                        'Tipo de agendamiento'),
+                                    const SizedBox(height: 10),
+                                    DropdownButtonFormField<String>(
+                                      initialValue: _visitType,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Elegir',
+                                        prefixIcon:
+                                            Icon(Icons.category_outlined),
+                                      ),
+                                      items: (vocab?.visitTypeOptions ??
+                                              const [])
+                                          .map((v) => DropdownMenuItem(
+                                                value: v,
+                                                child: Text(v),
+                                              ))
+                                          .toList(),
+                                      onChanged: (v) =>
+                                          setState(() => _visitType = v),
+                                    ),
+                                    const SizedBox(height: 24),
+                                  ],
+
+                                  // Servicio / Motivo / Ocasión
+                                  SectionLabel(
+                                    vocab?.serviceLabel ?? 'Servicio',
+                                  ),
+                                  const SizedBox(height: 10),
+                                  TextFormField(
+                                    controller: _serviceCtrl,
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    decoration: InputDecoration(
+                                      hintText:
+                                          vocab?.serviceHint ?? 'Ej: Detalle',
+                                      prefixIcon: const Icon(
+                                          Icons.design_services_outlined),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 24),
+
+                                  // Mascota (Veterinaria)
+                                  if (vocab?.showPetInfo == true) ...[
+                                    const SectionLabel('Mascota'),
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _petNameCtrl,
+                                      textCapitalization:
+                                          TextCapitalization.words,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Nombre de la mascota',
+                                        prefixIcon: Icon(Icons.pets_outlined),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                  ],
+
+                                  // Comensales (Gastronomía)
+                                  if (vocab?.showPartySize == true) ...[
+                                    const SectionLabel('Comensales'),
+                                    const SizedBox(height: 10),
+                                    TextFormField(
+                                      controller: _partySizeCtrl,
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        hintText: 'Cantidad de personas',
+                                        prefixIcon:
+                                            Icon(Icons.group_outlined),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                  ],
+
+                                  // Fecha
                                   const SectionLabel('¿Qué día?'),
                                   const SizedBox(height: 10),
                                   SizedBox(
@@ -404,6 +512,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 24),
+
+                                  // Horario
                                   const SectionLabel('¿A qué hora?'),
                                   const SizedBox(height: 10),
                                   SlotsGrid(
@@ -414,6 +524,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                         setState(() => _selectedSlot = s),
                                   ),
                                   const SizedBox(height: 24),
+
+                                  // Datos del cliente
                                   const SectionLabel('Tus datos'),
                                   const SizedBox(height: 10),
                                   TextFormField(
@@ -436,6 +548,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                                     ),
                                   ),
                                   const SizedBox(height: 24),
+
                                   ElevatedButton(
                                     onPressed: _submitting ? null : _submit,
                                     child: _submitting
