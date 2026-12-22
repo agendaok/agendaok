@@ -1,10 +1,13 @@
+
 import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/trial/trial_manager.dart';
@@ -23,16 +26,22 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+
   AppUser? _user;
   late Future<List<Appointment>> _todayFuture;
+
   Timer? _trialTimer;
   Duration _trialLeft = Duration.zero;
-  bool _isTrial = false;
+
+  bool _isTrial = true;
   bool _hasAppointments = false;
 
   @override
   void initState() {
     super.initState();
+
+    _isTrial = !_hasFirebaseSession();
+
     _loadUser();
     _todayFuture = _loadToday();
     _setupTrialWatch();
@@ -49,11 +58,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _setupTrialWatch() async {
     if (_hasFirebaseSession()) {
-      setState(() => _isTrial = false);
+      if (mounted) {
+        setState(() => _isTrial = false);
+      }
       return;
     }
-    setState(() => _isTrial = true);
+
+    if (mounted) {
+      setState(() => _isTrial = true);
+    }
+
     await _tickTrial();
+
+    if (!mounted) return;
+
     _trialTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _tickTrial(),
@@ -62,8 +80,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _tickTrial() async {
     final left = await TrialManager.remaining();
+
     if (!mounted) return;
+
     setState(() => _trialLeft = left);
+
     if (left.inMilliseconds <= 0) {
       _trialTimer?.cancel();
       if (mounted) context.go('/locked');
@@ -78,21 +99,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _loadUser() async {
     final u = await Repositories.user().get();
+
     if (!mounted) return;
+
     setState(() => _user = u);
   }
 
   Future<List<Appointment>> _loadToday() async {
     final list = await Repositories.appointment().getByDate(DateTime.now());
+
     if (mounted) {
       setState(() => _hasAppointments = list.isNotEmpty);
     }
+
     return list;
   }
 
   Future<void> _refresh() async {
     final f = _loadToday();
+
     setState(() => _todayFuture = f);
+
     await f;
   }
 
@@ -123,7 +150,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _openEditBusiness() async {
     await context.push('/business');
+
     if (!mounted) return;
+
     await _loadUser();
     _refresh();
   }
@@ -132,10 +161,54 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await context.push('/change-password');
   }
 
+  // Copia el mismo enlace público que utiliza el menú hamburguesa.
+  Future<void> _copyPublicLink() async {
+    final uid = _user?.uid ?? '';
+
+    if (uid.isEmpty || uid == 'local') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo obtener el enlace público.'),
+        ),
+      );
+      return;
+    }
+
+    final baseUrl = AppConstants.publicBaseUrl.replaceFirst(
+      RegExp(r'/$'),
+      '',
+    );
+
+    final url = '$baseUrl/b/$uid';
+
+    await Clipboard.setData(ClipboardData(text: url));
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              Icon(
+                Icons.check_circle_outline_rounded,
+                color: Colors.white,
+                size: 19,
+              ),
+              SizedBox(width: 10),
+              Text('Enlace público copiado'),
+            ],
+          ),
+        ),
+      );
+  }
+
   Future<void> _openSupportWhatsapp() async {
     final uri = Uri.parse(
       'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, necesito soporte de AGENDA OK.')}',
     );
+
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -147,6 +220,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final uri = Uri.parse(
       'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, quiero comprar AGENDA OK para mi negocio.')}',
     );
+
     try {
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -156,8 +230,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _showTrialDialog() async {
     final left = _trialLeft;
-    final mm = left.inMinutes.clamp(0, 99).toString().padLeft(2, '0');
-    final ss = (left.inSeconds % 60).clamp(0, 59).toString().padLeft(2, '0');
+
+    final mm = left.inMinutes
+        .clamp(0, 99)
+        .toString()
+        .padLeft(2, '0');
+
+    final ss = (left.inSeconds % 60)
+        .clamp(0, 59)
+        .toString()
+        .padLeft(2, '0');
 
     final result = await showDialog<String>(
       context: context,
@@ -187,7 +269,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: const Text(
               'Comprar',
               style: TextStyle(
-                color: AppColors.green,
+                color: AppColors.success,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -197,6 +279,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
 
     if (!mounted) return;
+
     if (result == 'buy') {
       await _openBuyWhatsapp();
     } else if (result == 'login') {
@@ -206,24 +289,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   String _fmtToday() {
     const dias = [
-      'Lunes', 'Martes', 'Miércoles', 'Jueves',
-      'Viernes', 'Sábado', 'Domingo'
+      'Lunes',
+      'Martes',
+      'Miércoles',
+      'Jueves',
+      'Viernes',
+      'Sábado',
+      'Domingo',
     ];
+
     const meses = [
-      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-      'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+      'ene',
+      'feb',
+      'mar',
+      'abr',
+      'may',
+      'jun',
+      'jul',
+      'ago',
+      'sep',
+      'oct',
+      'nov',
+      'dic',
     ];
+
     final n = DateTime.now();
+
     return '${dias[n.weekday - 1]} ${n.day} ${meses[n.month - 1]}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final user = _user;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      value: SystemUiOverlayStyle.light,
       child: Scaffold(
         key: _scaffoldKey,
         drawer: user == null
@@ -242,48 +344,86 @@ class _DashboardScreenState extends State<DashboardScreen> {
             _DashboardHeader(
               isTrial: _isTrial,
               trialLeft: _trialLeft,
-              onMenuTap: () => _scaffoldKey.currentState?.openDrawer(),
+              canCopyLink: !_isTrial &&
+                  user != null &&
+                  user.uid.isNotEmpty &&
+                  user.uid != 'local',
+              onMenuTap: () {
+                _scaffoldKey.currentState?.openDrawer();
+              },
               onTimerTap: _showTrialDialog,
+              onCopyTap: _copyPublicLink,
             ),
+
             _DatePill(text: _fmtToday()),
+
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _refresh,
-                color: AppColors.blue,
+                color: AppColors.accent,
                 child: FutureBuilder<List<Appointment>>(
                   future: _todayFuture,
                   builder: (context, snap) {
                     if (snap.connectionState == ConnectionState.waiting) {
                       return const Center(
                         child: SizedBox(
-                          height: 22,
-                          width: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          height: 24,
+                          width: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                          ),
                         ),
                       );
                     }
+
+                    if (snap.hasError) {
+                      return _ErrorToday(
+                        onRetry: _refresh,
+                      );
+                    }
+
                     final list = snap.data ?? const <Appointment>[];
+
                     final visible = list.length > 10
                         ? list.sublist(list.length - 10)
                         : list;
+
                     if (visible.isEmpty) {
-                      return _EmptyToday(onCreate: _openNewAppointment);
+                      return _EmptyToday(
+                        onCreate: _openNewAppointment,
+                      );
                     }
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 640),
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-                          itemCount: visible.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (_, i) => AppointmentCard(
-                            appointment: visible[i],
-                            onTap: () => _openDetail(visible[i]),
+
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final horizontalPadding =
+                            constraints.maxWidth > 800 ? 28.0 : 16.0;
+
+                        return Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: 760,
+                            ),
+                            child: ListView.separated(
+                              physics:
+                                  const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(
+                                horizontalPadding,
+                                12,
+                                horizontalPadding,
+                                120,
+                              ),
+                              itemCount: visible.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, i) => AppointmentCard(
+                                appointment: visible[i],
+                                onTap: () => _openDetail(visible[i]),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     );
                   },
                 ),
@@ -294,86 +434,100 @@ class _DashboardScreenState extends State<DashboardScreen> {
         floatingActionButton: _hasAppointments
             ? FloatingActionButton(
                 onPressed: _openNewAppointment,
-                backgroundColor: AppColors.blue,
+                backgroundColor: AppColors.accent,
                 foregroundColor: AppColors.white,
-                shape: const CircleBorder(),
-                child: const Icon(Icons.add_rounded, size: 26),
+                elevation: 3,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(17),
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  size: 27,
+                ),
               )
             : null,
-        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        floatingActionButtonLocation:
+            FloatingActionButtonLocation.endFloat,
         bottomNavigationBar: _BottomBar(
           onSupport: _openSupportWhatsapp,
-          borderColor: isDark ? AppColors.grayDark : AppColors.grayLight,
+          borderColor: isDark
+              ? AppColors.darkBorder
+              : AppColors.lightBorder,
         ),
       ),
     );
   }
 }
 
+// ------------------------------------------------------------
+// ENCABEZADO
+// ------------------------------------------------------------
+
 class _DashboardHeader extends StatelessWidget {
   final bool isTrial;
   final Duration trialLeft;
+  final bool canCopyLink;
   final VoidCallback onMenuTap;
   final VoidCallback onTimerTap;
+  final VoidCallback onCopyTap;
 
   const _DashboardHeader({
     required this.isTrial,
     required this.trialLeft,
+    required this.canCopyLink,
     required this.onMenuTap,
     required this.onTimerTap,
+    required this.onCopyTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? Colors.black : Colors.white;
-    final iconColor = isDark ? Colors.white : Colors.black;
-
-    // logodark.webp = letras BLANCAS → header negro (modo oscuro)
-    // logo.webp     = letras NEGRAS → header blanco (modo claro)
-    final logoPath = isDark
-        ? 'assets/logodark.webp'
-        : 'assets/logo.webp';
-
     return Container(
-      color: bg,
+      color: AppColors.header,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 76,
+          height: 72,
           child: Row(
             children: [
               SizedBox(
-                width: 48,
+                width: 54,
                 child: IconButton(
-                  icon: Icon(
-                    Icons.menu_rounded,
-                    color: iconColor,
-                    size: 24,
-                  ),
+                  tooltip: 'Menú',
                   onPressed: onMenuTap,
-                  splashRadius: 22,
+                  icon: const Icon(
+                    Icons.menu_rounded,
+                    color: Colors.white,
+                    size: 25,
+                  ),
                 ),
               ),
+
               Expanded(
                 child: Center(
                   child: Image.asset(
-                    logoPath,
+                    'assets/logodark.webp',
+                    height: 39,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.high,
                   ),
                 ),
               ),
+
               SizedBox(
-                width: 48,
-                child: isTrial
-                    ? Center(
-                        child: _TrialTimerButton(
+                width: 86,
+                child: Center(
+                  child: isTrial
+                      ? _TrialTimerButton(
                           remaining: trialLeft,
                           onTap: onTimerTap,
-                        ),
-                      )
-                    : const SizedBox.shrink(),
+                        )
+                      : canCopyLink
+                          ? _CopyLinkButton(
+                              onTap: onCopyTap,
+                            )
+                          : const SizedBox(width: 44),
+                ),
               ),
             ],
           ),
@@ -382,6 +536,10 @@ class _DashboardHeader extends StatelessWidget {
     );
   }
 }
+
+// ------------------------------------------------------------
+// BOTÓN DEL CRONÓMETRO DE PRUEBA
+// ------------------------------------------------------------
 
 class _TrialTimerButton extends StatelessWidget {
   final Duration remaining;
@@ -394,49 +552,53 @@ class _TrialTimerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     const totalSeconds = 30 * 60;
-    final fraction = (remaining.inSeconds / totalSeconds).clamp(0.0, 1.0);
+
+    final fraction = (remaining.inSeconds / totalSeconds)
+        .clamp(0.0, 1.0);
 
     Color color;
+
     if (remaining.inMinutes < 1) {
       color = AppColors.danger;
     } else if (remaining.inMinutes < 5) {
       color = AppColors.warning;
     } else {
-      color = AppColors.green;
+      color = AppColors.success;
     }
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              SizedBox(
-                width: 36,
-                height: 36,
-                child: CircularProgressIndicator(
-                  value: fraction,
-                  strokeWidth: 2.5,
-                  backgroundColor: isDark
-                      ? Colors.white.withValues(alpha: 0.18)
-                      : Colors.black.withValues(alpha: 0.10),
+    return Tooltip(
+      message: 'Tiempo de prueba restante',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(30),
+          child: SizedBox(
+            width: 46,
+            height: 46,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 37,
+                  height: 37,
+                  child: CircularProgressIndicator(
+                    value: fraction,
+                    strokeWidth: 2.6,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor:
+                        Colors.white.withValues(alpha: 0.15),
+                    color: color,
+                  ),
+                ),
+                Icon(
+                  Icons.timer_outlined,
+                  size: 19,
                   color: color,
                 ),
-              ),
-              Icon(
-                Icons.timer_outlined,
-                size: 16,
-                color: color,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -444,41 +606,118 @@ class _TrialTimerButton extends StatelessWidget {
   }
 }
 
-class _DatePill extends StatelessWidget {
-  final String text;
+// ------------------------------------------------------------
+// BOTÓN DE COPIAR ENLACE PÚBLICO
+// ------------------------------------------------------------
 
-  const _DatePill({required this.text});
+class _CopyLinkButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _CopyLinkButton({
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: 'Copiar mi link público',
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(11),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 9,
+              vertical: 9,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.13),
+                width: 0.8,
+              ),
+            ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.copy_rounded,
+                  color: Colors.white,
+                  size: 15,
+                ),
+                SizedBox(width: 5),
+                Text(
+                  'Copiar',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// FECHA
+// ------------------------------------------------------------
+
+class _DatePill extends StatelessWidget {
+  final String text;
+
+  const _DatePill({
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
     return Padding(
-      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      padding: const EdgeInsets.only(
+        top: 18,
+        bottom: 8,
+      ),
       child: Center(
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 8,
+          ),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : const Color(0xFFF3F4F6),
-            borderRadius: BorderRadius.circular(8),
+            color: isDark
+                ? AppColors.darkSurface
+                : AppColors.lightSurface,
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isDark ? AppColors.grayDark : AppColors.grayLight,
-              width: 0.5,
+              color: isDark
+                  ? AppColors.darkBorder
+                  : AppColors.lightBorder,
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.calendar_today_outlined,
                 size: 14,
-                color: AppColors.gray,
+                color: AppColors.accent,
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Text(
                 text,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -489,10 +728,16 @@ class _DatePill extends StatelessWidget {
   }
 }
 
+// ------------------------------------------------------------
+// ESTADO VACÍO
+// ------------------------------------------------------------
+
 class _EmptyToday extends StatelessWidget {
   final VoidCallback onCreate;
 
-  const _EmptyToday({required this.onCreate});
+  const _EmptyToday({
+    required this.onCreate,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -504,65 +749,76 @@ class _EmptyToday extends StatelessWidget {
         return SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight,
+            ),
             child: Center(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 72,
-                      height: 72,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isDark
-                            ? AppColors.blueSoft(true)
-                            : AppColors.blueSoft(false),
-                      ),
-                      child: const Icon(
-                        Icons.event_note_outlined,
-                        size: 32,
-                        color: AppColors.blue,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Sin agendamientos para hoy',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Cuando crees el primero, va a aparecer acá.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
-                    ),
-                    const SizedBox(height: 24),
-                    OutlinedButton.icon(
-                      onPressed: onCreate,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Crear agendamiento'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.blue,
-                        side: const BorderSide(
-                          color: AppColors.blue,
-                          width: 1,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 30,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 380,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 76,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.accentSoft(isDark),
                         ),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 10,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                        child: const Icon(
+                          Icons.event_note_outlined,
+                          size: 33,
+                          color: AppColors.accent,
                         ),
                       ),
-                    ),
-                  ],
+
+                      const SizedBox(height: 22),
+
+                      Text(
+                        'Sin agendamientos para hoy',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      Text(
+                        'Cuando crees el primero, va a aparecer acá.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
+                      ),
+
+                      const SizedBox(height: 26),
+
+                      SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          onPressed: onCreate,
+                          icon: const Icon(
+                            Icons.add_rounded,
+                            size: 19,
+                          ),
+                          label: const Text(
+                            'Crear agendamiento',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -572,6 +828,63 @@ class _EmptyToday extends StatelessWidget {
     );
   }
 }
+
+// ------------------------------------------------------------
+// ERROR DE CARGA
+// ------------------------------------------------------------
+
+class _ErrorToday extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _ErrorToday({
+    required this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 38,
+              color: theme.colorScheme.error,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No pudimos cargar tu agenda',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Text(
+              'Revisá tu conexión e intentá nuevamente.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// PIE DE PANTALLA
+// ------------------------------------------------------------
 
 class _BottomBar extends StatelessWidget {
   final VoidCallback onSupport;
@@ -585,9 +898,16 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Container(
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: borderColor, width: 1)),
+        color: theme.scaffoldBackgroundColor,
+        border: Border(
+          top: BorderSide(
+            color: borderColor,
+            width: 0.8,
+          ),
+        ),
       ),
       padding: EdgeInsets.only(
         left: 16,
@@ -598,28 +918,46 @@ class _BottomBar extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: onSupport,
-            borderRadius: BorderRadius.circular(8),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Text(
-                'Soporte Técnico',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.blue,
-                  letterSpacing: 0.1,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onSupport,
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.support_agent_rounded,
+                      size: 16,
+                      color: AppColors.accent,
+                    ),
+                    SizedBox(width: 7),
+                    Text(
+                      'Soporte técnico',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 2),
+
+          const SizedBox(height: 3),
+
           Text(
             AppConstants.developerFooter,
             style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: 9.5,
-              letterSpacing: 1.0,
+              fontSize: 9,
+              letterSpacing: 1.1,
               fontWeight: FontWeight.w600,
             ),
           ),
