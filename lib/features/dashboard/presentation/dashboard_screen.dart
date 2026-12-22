@@ -329,18 +329,18 @@ class _DashboardHeader extends StatelessWidget {
     final bg = isDark ? Colors.black : Colors.white;
     final iconColor = isDark ? Colors.white : Colors.black;
 
-    // logodark.webp = letras oscuras → se usa en MODO CLARO (header blanco)
-    // logo.webp     = letras claras/grises → se usa en MODO OSCURO (header negro)
+    // logodark.webp = letras BLANCAS → header negro (modo oscuro)
+    // logo.webp     = letras NEGRAS → header blanco (modo claro)
     final logoPath = isDark
-        ? 'assets/logo.webp'
-        : 'assets/logodark.webp';
+        ? 'assets/logodark.webp'
+        : 'assets/logo.webp';
 
     return Container(
       color: bg,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 60,
+          height: 76,
           child: Row(
             children: [
               SizedBox(
@@ -356,14 +356,11 @@ class _DashboardHeader extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  child: Center(
-                    child: Image.asset(
-                      logoPath,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
+                child: Center(
+                  child: Image.asset(
+                    logoPath,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
                   ),
                 ),
               ),
@@ -417,26 +414,26 @@ class _TrialTimerButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(24),
         child: SizedBox(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           child: Stack(
             alignment: Alignment.center,
             children: [
               SizedBox(
-                width: 32,
-                height: 32,
+                width: 36,
+                height: 36,
                 child: CircularProgressIndicator(
                   value: fraction,
                   strokeWidth: 2.5,
                   backgroundColor: isDark
-                      ? Colors.white.withValues(alpha: 0.15)
-                      : Colors.black.withValues(alpha: 0.08),
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : Colors.black.withValues(alpha: 0.10),
                   color: color,
                 ),
               ),
               Icon(
                 Icons.timer_outlined,
-                size: 15,
+                size: 16,
                 color: color,
               ),
             ],
