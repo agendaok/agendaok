@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
@@ -46,6 +47,7 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
   List<Appointment> _applyFilter(List<Appointment> all) {
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
+
     switch (_filter) {
       case _Filter.all:
         return all;
@@ -62,21 +64,22 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
     List<Appointment> list,
   ) {
     final map = <DateTime, List<Appointment>>{};
+
     for (final a in list) {
       map.putIfAbsent(a.dateOnly, () => []).add(a);
     }
 
     final dates = map.keys.toList();
-    // Ordenar según filtro
+
     switch (_filter) {
       case _Filter.upcoming:
-        dates.sort(); // más cercana primero
+        dates.sort();
         break;
       case _Filter.past:
-        dates.sort((a, b) => b.compareTo(a)); // más reciente primero
+        dates.sort((a, b) => b.compareTo(a));
         break;
       case _Filter.all:
-        dates.sort((a, b) => b.compareTo(a)); // descendente
+        dates.sort((a, b) => b.compareTo(a));
         break;
       case _Filter.today:
         dates.sort();
@@ -87,6 +90,7 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
       final items = map[d]!
         ..sort((a, b) =>
             a.slot.minutesOfDay.compareTo(b.slot.minutesOfDay));
+
       return (date: d, items: items);
     }).toList();
   }
@@ -94,6 +98,7 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
   int _countFor(_Filter f, List<Appointment> all) {
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
+
     switch (f) {
       case _Filter.all:
         return all.length;
@@ -108,6 +113,8 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -123,12 +130,17 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
             if (snap.connectionState == ConnectionState.waiting) {
               return const Center(
                 child: SizedBox(
-                  height: 22,
-                  width: 22,
+                  height: 24,
+                  width: 24,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
               );
             }
+
+            if (snap.hasError) {
+              return _ErrorAgenda(onRetry: _refresh);
+            }
+
             final all = snap.data ?? const <Appointment>[];
             final filtered = _applyFilter(all);
             final groups = _groupByDate(filtered);
@@ -145,10 +157,11 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
                   },
                   onChanged: (f) => setState(() => _filter = f),
                 ),
+
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: _refresh,
-                    color: AppColors.blue,
+                    color: AppColors.accent,
                     child: groups.isEmpty
                         ? _EmptyAgenda(
                             filter: _filter,
@@ -156,21 +169,26 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
                           )
                         : Center(
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 640),
+                              constraints: const BoxConstraints(
+                                maxWidth: 680,
+                              ),
                               child: ListView.builder(
                                 physics:
                                     const AlwaysScrollableScrollPhysics(),
-                                padding:
-                                    const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                                padding: const EdgeInsets.fromLTRB(
+                                  20, 12, 20, 32,
+                                ),
                                 itemCount: groups.length,
                                 itemBuilder: (context, i) {
                                   final g = groups[i];
+
                                   return Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
                                       _DateHeader(date: g.date),
-                                      const SizedBox(height: 10),
+                                      const SizedBox(height: 12),
+
                                       for (var j = 0;
                                           j < g.items.length;
                                           j++) ...[
@@ -182,7 +200,8 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
                                         if (j < g.items.length - 1)
                                           const SizedBox(height: 10),
                                       ],
-                                      const SizedBox(height: 24),
+
+                                      const SizedBox(height: 26),
                                     ],
                                   );
                                 },
@@ -203,6 +222,7 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
 // ─────────────────────────────────────────────
 // FILTROS
 // ─────────────────────────────────────────────
+
 class _FilterBar extends StatelessWidget {
   final _Filter selected;
   final Map<_Filter, int> counts;
@@ -233,10 +253,11 @@ class _FilterBar extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
         border: Border(
-          bottom: BorderSide(color: theme.dividerColor, width: 1),
+          bottom: BorderSide(color: theme.dividerColor),
         ),
       ),
       child: SingleChildScrollView(
@@ -246,58 +267,73 @@ class _FilterBar extends StatelessWidget {
           children: _Filter.values.map((f) {
             final active = f == selected;
             final count = counts[f] ?? 0;
+
             return Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => onChanged(f),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: active
-                        ? (isDark
-                            ? AppColors.blue.withValues(alpha: 0.22)
-                            : AppColors.blue.withValues(alpha: 0.12))
-                        : (isDark
-                            ? AppColors.darkSurface
-                            : AppColors.white),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: active ? AppColors.blue : theme.dividerColor,
-                      width: active ? 1.2 : 1,
+              padding: const EdgeInsets.only(right: 9),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () => onChanged(f),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 9,
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _label(f),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontSize: 13,
-                          fontWeight:
-                              active ? FontWeight.w700 : FontWeight.w500,
-                          color: active
-                              ? AppColors.blue
-                              : theme.colorScheme.onSurface,
-                        ),
+                    decoration: BoxDecoration(
+                      color: active
+                          ? AppColors.accentSoft(isDark)
+                          : (isDark
+                              ? AppColors.darkSurface
+                              : AppColors.lightBackground),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: active
+                            ? AppColors.accent.withValues(alpha: 0.55)
+                            : theme.dividerColor,
                       ),
-                      if (count > 0) ...[
-                        const SizedBox(width: 6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          '$count',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                          _label(f),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: active
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: active
-                                ? AppColors.blue
-                                : AppColors.gray,
+                                ? AppColors.accent
+                                : theme.colorScheme.onSurface,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppColors.accent.withValues(alpha: 0.12)
+                                : theme.dividerColor.withValues(alpha: 0.7),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: active
+                                  ? AppColors.accent
+                                  : theme.textTheme.bodySmall?.color,
+                            ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -312,8 +348,10 @@ class _FilterBar extends StatelessWidget {
 // ─────────────────────────────────────────────
 // HEADER DE FECHA
 // ─────────────────────────────────────────────
+
 class _DateHeader extends StatelessWidget {
   final DateTime date;
+
   const _DateHeader({required this.date});
 
   String _fmt(DateTime d) {
@@ -324,32 +362,62 @@ class _DateHeader extends StatelessWidget {
 
     const dias = [
       'Lunes', 'Martes', 'Miércoles', 'Jueves',
-      'Viernes', 'Sábado', 'Domingo'
+      'Viernes', 'Sábado', 'Domingo',
     ];
+
     const meses = [
       'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-      'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+      'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
     ];
 
     final base = '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]}';
+
     if (diff == 0) return 'Hoy · $base';
     if (diff == 1) return 'Mañana · $base';
     if (diff == -1) return 'Ayer · $base';
+
     return base;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isToday = _fmt(date).startsWith('Hoy');
+
     return Padding(
       padding: const EdgeInsets.only(top: 8, left: 2),
-      child: Text(
-        _fmt(date).toUpperCase(),
-        style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.8,
-        ),
+      child: Row(
+        children: [
+          if (isToday) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: AppColors.accent,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 9),
+          ],
+          Text(
+            _fmt(date).toUpperCase(),
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1,
+              color: isToday
+                  ? AppColors.accent
+                  : theme.textTheme.bodySmall?.color,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Divider(
+              color: theme.dividerColor,
+              height: 1,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -358,6 +426,7 @@ class _DateHeader extends StatelessWidget {
 // ─────────────────────────────────────────────
 // EMPTY STATE
 // ─────────────────────────────────────────────
+
 class _EmptyAgenda extends StatelessWidget {
   final _Filter filter;
   final VoidCallback onCreate;
@@ -385,71 +454,138 @@ class _EmptyAgenda extends StatelessWidget {
       case _Filter.all:
         return 'Cuando crees el primero, va a aparecer acá.';
       case _Filter.today:
-        return 'Tocá "Crear" para añadir uno.';
       case _Filter.upcoming:
-        return 'Tocá "Crear" para añadir uno.';
+        return 'Tocá el botón para añadir un nuevo agendamiento.';
       case _Filter.past:
         return 'Acá vas a ver los que ya pasaron.';
     }
   }
 
-  bool _showCta() {
-    return filter != _Filter.past;
-  }
+  bool _showCta() => filter != _Filter.past;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 28),
       children: [
-        const SizedBox(height: 80),
+        const SizedBox(height: 85),
+
         Center(
           child: Container(
-            width: 72,
-            height: 72,
+            width: 82,
+            height: 82,
             decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color:
-                  isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
+              color: AppColors.accentSoft(isDark),
+              borderRadius: BorderRadius.circular(25),
             ),
             child: const Icon(
               Icons.event_note_outlined,
-              size: 32,
-              color: AppColors.blue,
+              size: 36,
+              color: AppColors.accent,
             ),
           ),
         ),
-        const SizedBox(height: 20),
+
+        const SizedBox(height: 22),
+
         Text(
           _title(),
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
-        const SizedBox(height: 6),
+
+        const SizedBox(height: 8),
+
         Text(
           _subtitle(),
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall,
+          style: theme.textTheme.bodySmall?.copyWith(
+            height: 1.5,
+          ),
         ),
+
         if (_showCta()) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 25),
           Center(
-            child: OutlinedButton.icon(
+            child: FilledButton.icon(
               onPressed: onCreate,
-              icon: const Icon(Icons.add_rounded, size: 18),
+              icon: const Icon(Icons.add_rounded, size: 19),
               label: const Text('Crear agendamiento'),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(0, 44),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 46),
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 18, vertical: 10),
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────
+// ERROR
+// ─────────────────────────────────────────────
+
+class _ErrorAgenda extends StatelessWidget {
+  final VoidCallback onRetry;
+
+  const _ErrorAgenda({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 38,
+              color: theme.textTheme.bodySmall?.color,
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'No pudimos cargar la agenda',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Revisá tu conexión e intentá nuevamente.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

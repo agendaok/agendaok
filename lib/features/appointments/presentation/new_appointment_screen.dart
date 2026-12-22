@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/scheduling/slot_resolver.dart';
@@ -65,7 +66,9 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     final user = await Repositories.user().get();
     final pros = await Repositories.professional().getAll();
     final appts = await Repositories.appointment().getByDate(_date);
+
     if (!mounted) return;
+
     setState(() {
       _user = user;
       _professionals = pros.where((p) => p.active).toList();
@@ -77,10 +80,12 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
   void _recomputeConfigured() {
     final user = _user;
+
     if (user == null) {
       _configuredSlots = const [];
       return;
     }
+
     if (_professional == null) {
       _configuredSlots = user.slotsForDay(_date.weekday);
     } else {
@@ -99,10 +104,13 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
       lastDate: DateTime.now().add(const Duration(days: 365)),
     );
+
     if (picked == null) return;
 
     final appts = await Repositories.appointment().getByDate(picked);
+
     if (!mounted) return;
+
     setState(() {
       _date = picked;
       _slot = null;
@@ -116,30 +124,39 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
       context: context,
       initialTime: const TimeOfDay(hour: 10, minute: 0),
     );
+
     if (picked == null) return;
 
     final slot = TimeSlot(picked.hour, picked.minute);
+
     final free = _slotResolver.isFree(
       slot: slot,
       professionalId: _professional?.id,
       appointmentsOnDate: _appointmentsOnDate,
     );
+
     if (!free) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ese horario ya está ocupado')),
+        const SnackBar(
+          content: Text('Ese horario ya está ocupado'),
+        ),
       );
       return;
     }
+
     setState(() => _slot = slot);
   }
 
   List<TimeSlot> _availableSlots() {
     if (_configuredSlots.isEmpty) return const [];
+
     if (_professionals.isNotEmpty && _professional == null) {
       return [..._configuredSlots]
         ..sort((a, b) => a.minutesOfDay.compareTo(b.minutesOfDay));
     }
+
     return _slotResolver.availableSlots(
       configuredSlots: _configuredSlots,
       professionalId: _professional?.id,
@@ -149,6 +166,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+
     if (_slot == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Elegí un horario')),
@@ -171,9 +189,12 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
         professionalId: _professional?.id,
         appointmentsOnDate: _appointmentsOnDate,
       );
+
       if (!free) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ese horario ya está ocupado')),
+          const SnackBar(
+            content: Text('Ese horario ya está ocupado'),
+          ),
         );
         return;
       }
@@ -188,6 +209,7 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     final partySizeText = _partySizeCtrl.text.trim();
     final partySize =
         partySizeText.isEmpty ? null : int.tryParse(partySizeText);
+
     final notesText = _notesCtrl.text.trim();
     final petNameText = _petNameCtrl.text.trim();
 
@@ -221,7 +243,8 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final borderColor = isDark ? AppColors.grayDark : AppColors.grayLight;
     final vocab = _user?.rubro.vocab;
     final title = vocab?.agendamientoAction ?? 'Nuevo agendamiento';
@@ -269,11 +292,23 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
             child: Form(
               key: _formKey,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
                 children: [
-                  // ─── Cliente
-                  _SectionLabel(vocab?.cliente.toUpperCase() ?? 'CLIENTE'),
-                  const SizedBox(height: 8),
+                  // Encabezado
+                  _IntroCard(
+                    title: title,
+                    subtitle: 'Completá los datos para registrar el turno.',
+                  ),
+
+                  const SizedBox(height: 26),
+
+                  // Cliente
+                  _SectionLabel(
+                    vocab?.cliente.toUpperCase() ?? 'CLIENTE',
+                    icon: Icons.person_outline_rounded,
+                  ),
+                  const SizedBox(height: 12),
+
                   TextFormField(
                     controller: _nameCtrl,
                     textCapitalization: TextCapitalization.words,
@@ -284,7 +319,9 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                     validator: (v) =>
                         (v == null || v.trim().isEmpty) ? 'Requerido' : null,
                   ),
-                  const SizedBox(height: 10),
+
+                  const SizedBox(height: 12),
+
                   TextFormField(
                     controller: _phoneCtrl,
                     keyboardType: TextInputType.phone,
@@ -293,12 +330,16 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       prefixIcon: Icon(Icons.phone_outlined),
                     ),
                   ),
-                  const SizedBox(height: 20),
 
-                  // ─── Tipo de visita (solo Comercio)
+                  const SizedBox(height: 26),
+
+                  // Tipo de visita
                   if (vocab?.showVisitType == true) ...[
-                    const _SectionLabel('Tipo de agendamiento'),
-                    const SizedBox(height: 8),
+                    const _SectionLabel(
+                      'TIPO DE AGENDAMIENTO',
+                      icon: Icons.category_outlined,
+                    ),
+                    const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       initialValue: _visitType,
                       decoration: const InputDecoration(
@@ -306,42 +347,54 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         prefixIcon: Icon(Icons.category_outlined),
                       ),
                       items: (vocab?.visitTypeOptions ?? const [])
-                          .map((v) => DropdownMenuItem(
-                                value: v,
-                                child: Text(v),
-                              ))
+                          .map(
+                            (v) => DropdownMenuItem(
+                              value: v,
+                              child: Text(v),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) => setState(() => _visitType = v),
                       validator: (v) => v == null ? 'Requerido' : null,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 26),
                   ],
 
-                  // ─── Servicio / Motivo / Ocasión
+                  // Servicio
                   _SectionLabel(
                     vocab?.serviceLabel.toUpperCase() ?? 'SERVICIO',
+                    icon: Icons.work_outline_rounded,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
+
                   TextFormField(
                     controller: _serviceCtrl,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       hintText: vocab?.serviceHint ?? 'Ej: Detalle',
-                      prefixIcon:
-                          const Icon(Icons.design_services_outlined),
+                      prefixIcon: const Icon(
+                        Icons.design_services_outlined,
+                      ),
                     ),
                     validator: (v) {
                       if (vocab?.serviceRequired == true) {
-                        if (v == null || v.trim().isEmpty) return 'Requerido';
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Requerido';
+                        }
                       }
                       return null;
                     },
                   ),
-                  const SizedBox(height: 20),
 
-                  // ─── Precio (siempre, solo para el dueño)
-                  const _SectionLabel('Precio'),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 26),
+
+                  // Precio
+                  const _SectionLabel(
+                    'PRECIO',
+                    icon: Icons.payments_outlined,
+                  ),
+                  const SizedBox(height: 12),
+
                   TextFormField(
                     controller: _priceCtrl,
                     keyboardType: TextInputType.number,
@@ -350,12 +403,17 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       prefixIcon: Icon(Icons.attach_money_rounded),
                     ),
                   ),
-                  const SizedBox(height: 20),
 
-                  // ─── Mascota (Veterinaria)
+                  const SizedBox(height: 26),
+
+                  // Mascota
                   if (vocab?.showPetInfo == true) ...[
-                    const _SectionLabel('Mascota'),
-                    const SizedBox(height: 8),
+                    const _SectionLabel(
+                      'MASCOTA',
+                      icon: Icons.pets_outlined,
+                    ),
+                    const SizedBox(height: 12),
+
                     TextFormField(
                       controller: _petNameCtrl,
                       textCapitalization: TextCapitalization.words,
@@ -364,40 +422,52 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         prefixIcon: Icon(Icons.pets_outlined),
                       ),
                     ),
-                    const SizedBox(height: 12),
+
+                    const SizedBox(height: 16),
+
                     Text(
                       'Alertas rápidas (opcional)',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            fontSize: 12,
-                          ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    const SizedBox(height: 8),
+
+                    const SizedBox(height: 10),
+
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: (vocab?.petAlertOptions ?? const [])
-                          .map((alert) => _AlertChip(
-                                label: alert,
-                                selected: _petAlerts.contains(alert),
-                                onTap: () {
-                                  setState(() {
-                                    if (_petAlerts.contains(alert)) {
-                                      _petAlerts.remove(alert);
-                                    } else {
-                                      _petAlerts.add(alert);
-                                    }
-                                  });
-                                },
-                              ))
+                          .map(
+                            (alert) => _AlertChip(
+                              label: alert,
+                              selected: _petAlerts.contains(alert),
+                              onTap: () {
+                                setState(() {
+                                  if (_petAlerts.contains(alert)) {
+                                    _petAlerts.remove(alert);
+                                  } else {
+                                    _petAlerts.add(alert);
+                                  }
+                                });
+                              },
+                            ),
+                          )
                           .toList(),
                     ),
-                    const SizedBox(height: 20),
+
+                    const SizedBox(height: 26),
                   ],
 
-                  // ─── Comensales (Gastronomía)
+                  // Comensales
                   if (vocab?.showPartySize == true) ...[
-                    const _SectionLabel('Comensales'),
-                    const SizedBox(height: 8),
+                    const _SectionLabel(
+                      'COMENSALES',
+                      icon: Icons.groups_outlined,
+                    ),
+                    const SizedBox(height: 12),
+
                     TextFormField(
                       controller: _partySizeCtrl,
                       keyboardType: TextInputType.number,
@@ -406,15 +476,18 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         prefixIcon: Icon(Icons.group_outlined),
                       ),
                     ),
-                    const SizedBox(height: 20),
+
+                    const SizedBox(height: 26),
                   ],
 
-                  // ─── Notas / Alertas (Salud)
+                  // Notas
                   if (vocab?.showNotes == true) ...[
                     _SectionLabel(
                       vocab?.notesLabel.toUpperCase() ?? 'NOTAS',
+                      icon: Icons.notes_rounded,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+
                     TextFormField(
                       controller: _notesCtrl,
                       maxLines: 3,
@@ -429,15 +502,18 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
+
+                    const SizedBox(height: 26),
                   ],
 
-                  // ─── Profesional / Recurso
+                  // Profesional
                   if (hasProfessionals) ...[
                     _SectionLabel(
                       vocab?.profesional.toUpperCase() ?? 'PROFESIONAL',
+                      icon: Icons.badge_outlined,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+
                     DropdownButtonFormField<Professional>(
                       initialValue: _professional,
                       decoration: const InputDecoration(
@@ -445,15 +521,18 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                         prefixIcon: Icon(Icons.badge_outlined),
                       ),
                       items: _professionals
-                          .map((p) => DropdownMenuItem(
-                                value: p,
-                                child: Text(p.name),
-                              ))
+                          .map(
+                            (p) => DropdownMenuItem(
+                              value: p,
+                              child: Text(p.name),
+                            ),
+                          )
                           .toList(),
                       onChanged: (v) {
                         setState(() {
                           _professional = v;
                           _recomputeConfigured();
+
                           if (_slot != null) {
                             final avail = _availableSlots();
                             if (!avail.contains(_slot)) {
@@ -464,46 +543,57 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       },
                       validator: (v) => v == null ? 'Requerido' : null,
                     ),
-                    const SizedBox(height: 20),
+
+                    const SizedBox(height: 26),
                   ],
 
-                  // ─── Fecha
-                  const _SectionLabel('Fecha'),
-                  const SizedBox(height: 8),
-                  _PickerTile(
+                  // Fecha
+                  const _SectionLabel(
+                    'FECHA',
                     icon: Icons.calendar_today_outlined,
+                  ),
+                  const SizedBox(height: 12),
+
+                  _PickerTile(
+                    icon: Icons.calendar_month_outlined,
                     text: _fmtDate(_date),
                     onTap: _pickDate,
                     borderColor: borderColor,
                   ),
-                  const SizedBox(height: 20),
 
-                  // ─── Horario
-                  const _SectionLabel('Horario'),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 26),
+
+                  // Horario
+                  const _SectionLabel(
+                    'HORARIO',
+                    icon: Icons.access_time_rounded,
+                  ),
+                  const SizedBox(height: 12),
+
                   if (hasConfiguredSlots)
                     if (available.isEmpty)
                       Container(
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Theme.of(context).dividerColor,
-                            width: 1,
-                          ),
+                          color: theme.colorScheme.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: borderColor),
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.event_busy_outlined,
-                                color: AppColors.gray, size: 18),
-                            const SizedBox(width: 10),
+                            Icon(
+                              Icons.event_busy_outlined,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 'No hay horarios disponibles para esta fecha.',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(fontSize: 12.5),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 13,
+                                  height: 1.4,
+                                ),
                               ),
                             ),
                           ],
@@ -522,25 +612,65 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
                       )
                   else
                     _PickerTile(
-                      icon: Icons.access_time,
+                      icon: Icons.access_time_rounded,
                       text: _slot?.formatted ?? 'Elegir horario',
                       onTap: _pickTime,
                       borderColor: borderColor,
                     ),
 
-                  const SizedBox(height: 32),
-                  ElevatedButton(
-                    onPressed: _saving ? null : _save,
-                    child: _saving
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.white,
+                  const SizedBox(height: 36),
+
+                  // Guardar
+                  SizedBox(
+                    height: 54,
+                    child: ElevatedButton(
+                      onPressed: _saving ? null : _save,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.accent,
+                        foregroundColor: AppColors.white,
+                        disabledBackgroundColor:
+                            AppColors.accent.withValues(alpha: 0.45),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: _saving
+                          ? const SizedBox(
+                              height: 21,
+                              width: 21,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.white,
+                              ),
+                            )
+                          : const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.check_rounded, size: 20),
+                                SizedBox(width: 9),
+                                Text(
+                                  'Guardar agendamiento',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
-                          )
-                        : const Text('Guardar'),
+                    ),
+                  ),
+
+                  const SizedBox(height: 14),
+
+                  Center(
+                    child: Text(
+                      'Los campos se guardarán en tu agenda.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -552,20 +682,104 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
   }
 }
 
-class _SectionLabel extends StatelessWidget {
-  final String text;
-  const _SectionLabel(this.text);
+// ─────────────────────────────────────────────
+// COMPONENTES VISUALES
+// ─────────────────────────────────────────────
+
+class _IntroCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+
+  const _IntroCard({
+    required this.title,
+    required this.subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      text,
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: AppColors.gray,
-        letterSpacing: 0.8,
+    final theme = Theme.of(context);
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.accentSoft(context),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.accent.withValues(alpha: 0.12),
+        ),
       ),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: AppColors.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const Icon(
+              Icons.event_available_rounded,
+              color: AppColors.accent,
+              size: 23,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    height: 1.4,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String text;
+  final IconData icon;
+
+  const _SectionLabel(
+    this.text, {
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(
+          icon,
+          size: 17,
+          color: AppColors.accent,
+        ),
+        const SizedBox(width: 9),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.9,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+      ],
     );
   }
 }
@@ -585,25 +799,46 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: borderColor, width: 1),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.gray, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(text, style: const TextStyle(fontSize: 14)),
-            ),
-            const Icon(Icons.chevron_right_rounded,
-                color: AppColors.gray, size: 20),
-          ],
+    final theme = Theme.of(context);
+
+    return Material(
+      color: theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 16,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                color: AppColors.accent,
+                size: 20,
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+                size: 21,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -631,13 +866,15 @@ class _SlotDropdown extends StatelessWidget {
       initialValue: safeValue,
       decoration: const InputDecoration(
         hintText: 'Elegir horario',
-        prefixIcon: Icon(Icons.access_time),
+        prefixIcon: Icon(Icons.access_time_rounded),
       ),
       items: slots
-          .map((s) => DropdownMenuItem(
-                value: s,
-                child: Text(s.formatted),
-              ))
+          .map(
+            (s) => DropdownMenuItem(
+              value: s,
+              child: Text(s.formatted),
+            ),
+          )
           .toList(),
       onChanged: onChanged,
       validator: (v) => v == null ? 'Requerido' : null,
@@ -659,31 +896,51 @@ class _AlertChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: selected
-              ? (isDark
-                  ? AppColors.blue.withValues(alpha: 0.22)
-                  : AppColors.blue.withValues(alpha: 0.12))
-              : (isDark ? AppColors.darkSurface : AppColors.white),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: selected ? AppColors.blue : theme.dividerColor,
-            width: selected ? 1.2 : 1,
+    return Material(
+      color: selected
+          ? AppColors.accent.withValues(alpha: 0.12)
+          : theme.colorScheme.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 13,
+            vertical: 9,
           ),
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? AppColors.blue : theme.colorScheme.onSurface,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? AppColors.accent.withValues(alpha: 0.55)
+                  : theme.dividerColor,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (selected) ...[
+                const Icon(
+                  Icons.check_rounded,
+                  size: 14,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight:
+                      selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? AppColors.accent
+                      : theme.colorScheme.onSurface,
+                ),
+              ),
+            ],
           ),
         ),
       ),

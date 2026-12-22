@@ -1,3 +1,4 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   int _step = 0;
   Rubro? _selected;
+
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
   final _whatsappCtrl = TextEditingController();
@@ -39,7 +41,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _initStep() async {
     final user = await Repositories.user().get();
+
     if (!mounted) return;
+
     setState(() {
       if (user != null && user.rubroSet) {
         _step = 1;
@@ -47,6 +51,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _nameCtrl.text = user.businessName;
         _whatsappCtrl.text = user.whatsapp;
       }
+
       _loading = false;
     });
   }
@@ -63,12 +68,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _nextFromRubro() async {
     if (_selected == null || _saving) return;
+
     setState(() => _saving = true);
 
     final existing = await Repositories.user().get();
+
     final AppUser user;
+
     if (existing != null) {
-      user = existing.copyWith(rubro: _selected, rubroSet: true);
+      user = existing.copyWith(
+        rubro: _selected,
+        rubroSet: true,
+      );
     } else {
       user = AppUser(
         uid: _currentUid() ?? 'local',
@@ -77,9 +88,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         rubroSet: true,
       );
     }
+
     await Repositories.user().save(user);
 
     if (!mounted) return;
+
     setState(() {
       _step = 1;
       _nameCtrl.text = user.businessName;
@@ -90,20 +103,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _finish() async {
     if (!_formKey.currentState!.validate() || _saving) return;
+
     setState(() => _saving = true);
 
     final existing = await Repositories.user().get();
+
     if (existing == null) {
-      setState(() => _saving = false);
+      if (mounted) setState(() => _saving = false);
       return;
     }
+
     final updated = existing.copyWith(
       businessName: _nameCtrl.text.trim(),
       whatsapp: _whatsappCtrl.text.trim(),
     );
+
     await Repositories.user().save(updated);
 
     if (!mounted) return;
+
     context.go('/dashboard');
   }
 
@@ -131,115 +149,249 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String _descFor(Rubro r) {
     switch (r) {
       case Rubro.salonBelleza:
-        return 'Peluquerías, barberías, centros de estética';
+        return 'Peluquerías, barberías y estética';
       case Rubro.veterinaria:
-        return 'Clínicas, consultorios, peluquería canina';
+        return 'Clínicas y atención animal';
       case Rubro.salud:
-        return 'Consultorios, kinesiología, nutrición';
+        return 'Consultorios y profesionales';
       case Rubro.deporte:
-        return 'Gimnasios, canchas, clases, entrenadores';
+        return 'Gimnasios, canchas y entrenadores';
       case Rubro.comercio:
-        return 'Tiendas, visitas, atención al cliente';
+        return 'Tiendas y atención al cliente';
       case Rubro.gastronomia:
-        return 'Restaurantes, bares, mesas, eventos';
+        return 'Restaurantes, bares y eventos';
       case Rubro.servicios:
-        return 'Técnicos, talleres, reparaciones';
+        return 'Técnicos, talleres y reparaciones';
       case Rubro.otros:
         return 'Cualquier otro tipo de negocio';
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(
-        body: Center(
-          child: SizedBox(
-            height: 22,
-            width: 22,
-            child: CircularProgressIndicator(strokeWidth: 2),
+  Widget _progressHeader(bool isDark) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'AGENDA',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+                color: isDark ? Colors.white : const Color(0xFF202329),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'OK',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2,
+                color: AppColors.accent,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '0${_step + 1} / 02',
+              style: const TextStyle(
+                color: AppColors.gray,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 15),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.accent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Container(
+                height: 4,
+                decoration: BoxDecoration(
+                  color: _step == 1
+                      ? AppColors.accent
+                      : (isDark
+                          ? AppColors.grayDark
+                          : AppColors.grayLight),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _stepHeading({
+    required String eyebrow,
+    required String title,
+    required String subtitle,
+    required bool isDark,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          eyebrow.toUpperCase(),
+          style: TextStyle(
+            color: AppColors.accent,
+            fontSize: 10,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.5,
           ),
         ),
-      );
-    }
-    return PopScope(
-      canPop: false,
-      child: Scaffold(
-        body: SafeArea(
-          child: _step == 0 ? _buildRubroStep() : _buildBusinessStep(),
+        const SizedBox(height: 9),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 27,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.8,
+            color: isDark
+                ? Colors.white
+                : const Color(0xFF202329),
+          ),
         ),
+        const SizedBox(height: 9),
+        Text(
+          subtitle,
+          style: const TextStyle(
+            color: AppColors.gray,
+            fontSize: 13,
+            height: 1.5,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _primaryButton({
+    required String text,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      height: 54,
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: onPressed,
+        style: ElevatedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+        child: _saving
+            ? const SizedBox(
+                width: 21,
+                height: 21,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.white,
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    text,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 19,
+                  ),
+                ],
+              ),
       ),
     );
   }
 
-  // ─────────────────────────────────────────────
-  // PASO 1: RUBRO
-  // ─────────────────────────────────────────────
   Widget _buildRubroStep() {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final borderColor = isDark ? AppColors.grayDark : AppColors.grayLight;
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 780),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: 8),
-              Text(
-                'Elegí tu rubro',
-                style: theme.textTheme.headlineMedium,
+              _progressHeader(isDark),
+
+              const SizedBox(height: 34),
+
+              _stepHeading(
+                eyebrow: 'Personalicemos tu experiencia',
+                title: 'Contanos sobre\ntu negocio.',
+                subtitle:
+                    'Elegí el rubro que mejor representa tu actividad. '
+                    'Así podremos adaptar AGENDAOK a vos.',
+                isDark: isDark,
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Nos adaptamos a tu negocio.',
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
-              ),
-              const SizedBox(height: 24),
+
+              const SizedBox(height: 25),
+
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final cols = constraints.maxWidth >= 640 ? 3 : 2;
+                    final cols =
+                        constraints.maxWidth >= 640 ? 3 : 2;
+
                     return GridView.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      gridDelegate:
+                          SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
-                        childAspectRatio: cols == 3 ? 1.15 : 0.95,
+                        childAspectRatio: cols == 3 ? 1.35 : 1.08,
                       ),
                       itemCount: Rubro.values.length,
                       itemBuilder: (context, i) {
                         final r = Rubro.values[i];
+
                         return _RubroCard(
                           icon: _iconFor(r),
                           label: r.label,
                           description: _descFor(r),
                           selected: _selected == r,
-                          borderColor: borderColor,
-                          onTap: () => setState(() => _selected = r),
+                          onTap: () {
+                            setState(() => _selected = r);
+                          },
                         );
                       },
                     );
                   },
                 ),
               ),
-              const SizedBox(height: 16),
-              ElevatedButton(
-                onPressed:
-                    _selected == null || _saving ? null : _nextFromRubro,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.white,
-                        ),
-                      )
-                    : const Text('Continuar'),
+
+              const SizedBox(height: 14),
+
+              _primaryButton(
+                text: 'Continuar',
+                onPressed: _selected == null || _saving
+                    ? null
+                    : _nextFromRubro,
               ),
             ],
           ),
@@ -248,11 +400,95 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // ─────────────────────────────────────────────
-  // PASO 2: DATOS DEL NEGOCIO
-  // ─────────────────────────────────────────────
+  Widget _businessPreview(bool isDark) {
+    final name = _nameCtrl.text.trim();
+
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.black.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: AppColors.accentSoft(isDark),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _previewInitial(name),
+              style: TextStyle(
+                color: AppColors.accent,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TU NEGOCIO',
+                  style: TextStyle(
+                    color: AppColors.gray,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  name.isEmpty ? 'Nombre de tu negocio' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.edit_outlined,
+            color: AppColors.gray,
+            size: 18,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _previewInitial(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+
+    if (parts.isEmpty || parts.first.isEmpty) return '·';
+
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+
+    return (parts[0].substring(0, 1) +
+            parts[1].substring(0, 1))
+        .toUpperCase();
+  }
+
   Widget _buildBusinessStep() {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
     return Center(
       child: ConstrainedBox(
@@ -260,104 +496,206 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 28),
             children: [
+              _progressHeader(isDark),
+
+              const SizedBox(height: 30),
+
               Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() => _step = 0),
+                  Material(
+                    color: isDark
+                        ? AppColors.darkSurfaceElevated
+                        : AppColors.lightSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: _saving
+                          ? null
+                          : () => setState(() => _step = 0),
+                      child: const SizedBox(
+                        width: 42,
+                        height: 42,
+                        child: Icon(
+                          Icons.arrow_back_rounded,
+                          size: 20,
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Datos de tu negocio',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontSize: 20,
+                  const SizedBox(width: 12),
+                  const Text(
+                    'Último paso',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.gray,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(left: 4),
-                child: Text(
-                  'Aparecerá en los mensajes de WhatsApp que envíes a tus clientes.',
-                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
+
+              const SizedBox(height: 25),
+
+              _stepHeading(
+                eyebrow: 'Ya casi terminamos',
+                title: 'Dale identidad\na tu negocio.',
+                subtitle:
+                    'Completá estos datos para personalizar '
+                    'tu experiencia y facilitar el contacto con tus clientes.',
+                isDark: isDark,
+              ),
+
+              const SizedBox(height: 24),
+
+              _businessPreview(isDark),
+
+              const SizedBox(height: 29),
+
+              const Text(
+                'INFORMACIÓN GENERAL',
+                style: TextStyle(
+                  color: AppColors.gray,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
                 ),
               ),
-              const SizedBox(height: 28),
-              Text(
-                'NOMBRE DEL NEGOCIO',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                ),
-              ),
-              const SizedBox(height: 8),
+
+              const SizedBox(height: 13),
+
               TextFormField(
                 controller: _nameCtrl,
                 textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
                 autofocus: true,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
+                  labelText: 'Nombre del negocio',
                   hintText: 'Ej: Barbería El Corte',
-                  prefixIcon: Icon(Icons.store_outlined),
+                  prefixIcon: Icon(
+                    Icons.storefront_outlined,
+                    size: 20,
+                  ),
                 ),
                 validator: (v) {
                   if (v == null || v.trim().isEmpty) {
                     return 'Poné el nombre de tu negocio';
                   }
+
                   if (v.trim().length < 2) return 'Muy corto';
+
                   return null;
                 },
               ),
-              const SizedBox(height: 20),
-              Text(
-                'WHATSAPP',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
+
+              const SizedBox(height: 27),
+
+              const Text(
+                'CONTACTO',
+                style: TextStyle(
+                  color: AppColors.gray,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
                 ),
               ),
-              const SizedBox(height: 8),
+
+              const SizedBox(height: 13),
+
               TextFormField(
                 controller: _whatsappCtrl,
                 keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.done,
                 decoration: const InputDecoration(
+                  labelText: 'WhatsApp',
                   hintText: 'Ej: 0983000000',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                  helperText: 'Opcional, pero recomendado.',
+                  prefixIcon: Icon(
+                    Icons.phone_outlined,
+                    size: 20,
+                  ),
+                  helperText:
+                      'Opcional. Recomendado para facilitar el contacto.',
                   helperStyle: TextStyle(
                     color: AppColors.gray,
-                    fontSize: 11.5,
+                    fontSize: 11,
                   ),
                 ),
                 validator: (v) {
                   final t = v?.trim() ?? '';
+
                   if (t.isEmpty) return null;
-                  final clean = t.replaceAll(RegExp(r'[^\d]'), '');
-                  if (clean.length < 8) return 'Parece incompleto';
+
+                  final clean =
+                      t.replaceAll(RegExp(r'[^\d]'), '');
+
+                  if (clean.length < 8) {
+                    return 'Parece incompleto';
+                  }
+
                   return null;
                 },
               ),
+
               const SizedBox(height: 32),
-              ElevatedButton(
+
+              _primaryButton(
+                text: 'Empezar a usar AGENDAOK',
                 onPressed: _saving ? null : _finish,
-                child: _saving
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.white,
-                        ),
-                      )
-                    : const Text('Empezar a usar AGENDA OK'),
+              ),
+
+              const SizedBox(height: 14),
+
+              const Center(
+                child: Text(
+                  'Podés modificar estos datos más adelante.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppColors.gray,
+                    fontSize: 11,
+                  ),
+                ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark =
+        Theme.of(context).brightness == Brightness.dark;
+
+    if (_loading) {
+      return Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: 23,
+            height: 23,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: AppColors.accent,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: isDark
+            ? AppColors.darkBackground
+            : AppColors.lightBackground,
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 250),
+            child: _step == 0
+                ? _buildRubroStep()
+                : _buildBusinessStep(),
           ),
         ),
       ),
@@ -370,7 +708,6 @@ class _RubroCard extends StatelessWidget {
   final String label;
   final String description;
   final bool selected;
-  final Color borderColor;
   final VoidCallback onTap;
 
   const _RubroCard({
@@ -378,7 +715,6 @@ class _RubroCard extends StatelessWidget {
     required this.label,
     required this.description,
     required this.selected,
-    required this.borderColor,
     required this.onTap,
   });
 
@@ -386,46 +722,62 @@ class _RubroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final bg = selected
-        ? AppColors.blueSoft(isDark)
-        : (isDark ? AppColors.darkSurface : AppColors.white);
+
+    final background = selected
+        ? AppColors.accentSoft(isDark)
+        : (isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface);
+
+    final border = selected
+        ? AppColors.accent
+        : (isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.06));
 
     return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(14),
+      color: background,
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: selected ? AppColors.blue : borderColor,
+              color: border,
               width: selected ? 1.5 : 1,
             ),
           ),
-          padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Container(
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
                       color: selected
-                          ? AppColors.blue
-                              .withValues(alpha: isDark ? 0.25 : 0.15)
+                          ? AppColors.accent.withValues(
+                              alpha: isDark ? 0.22 : 0.13,
+                            )
                           : (isDark
-                              ? AppColors.grayDark
-                              : AppColors.grayLight.withValues(alpha: 0.6)),
+                              ? AppColors.darkSurfaceElevated
+                              : AppColors.grayLight.withValues(
+                                  alpha: 0.45,
+                                )),
+                      borderRadius: BorderRadius.circular(13),
                     ),
                     child: Icon(
                       icon,
                       size: 20,
-                      color: selected ? AppColors.blue : AppColors.gray,
+                      color: selected
+                          ? AppColors.accent
+                          : AppColors.gray,
                     ),
                   ),
                   const Spacer(),
@@ -433,40 +785,59 @@ class _RubroCard extends StatelessWidget {
                     Container(
                       width: 22,
                       height: 22,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
+                        color: AppColors.accent,
                         shape: BoxShape.circle,
-                        color: AppColors.blue,
                       ),
                       child: const Icon(
                         Icons.check_rounded,
                         size: 14,
                         color: AppColors.white,
                       ),
+                    )
+                  else
+                    Container(
+                      width: 21,
+                      height: 21,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white24
+                              : Colors.black12,
+                        ),
+                      ),
                     ),
                 ],
               ),
+
               const Spacer(),
+
               Text(
                 label,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
                   color: selected
-                      ? AppColors.blue
+                      ? AppColors.accent
                       : theme.colorScheme.onSurface,
                 ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 3),
+
+              const SizedBox(height: 5),
+
               Text(
                 description,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  height: 1.3,
-                ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.35,
+                  color: AppColors.gray,
+                ),
               ),
             ],
           ),

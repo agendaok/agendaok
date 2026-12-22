@@ -1,7 +1,9 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../core/trial/trial_manager.dart';
 
@@ -37,8 +39,10 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => _error = 'Ingresá tu usuario');
       return;
     }
+
     if (password.length < 6) {
-      setState(() => _error = 'La contraseña debe tener al menos 6 caracteres');
+      setState(() => _error =
+          'La contraseña debe tener al menos 6 caracteres');
       return;
     }
 
@@ -52,7 +56,6 @@ class _LoginScreenState extends State<LoginScreen> {
       final fs = FirebaseFirestore.instance;
       final email = _emailFor(username);
 
-      // Buscar si el usuario ya existe
       final existingQuery = await fs
           .collection('users')
           .where('username', isEqualTo: username)
@@ -60,38 +63,39 @@ class _LoginScreenState extends State<LoginScreen> {
           .get();
 
       if (existingQuery.docs.isNotEmpty) {
-        // Usuario existente → solo user/pass
         await auth.signInWithEmailAndPassword(
           email: email,
           password: password,
         );
       } else {
-        // Usuario NO existe → flujo de registro con PIN
         if (pin.isEmpty) {
           throw 'No existe una cuenta con ese usuario. '
               'Si ya tenés cuenta, revisá que esté bien escrito. '
               'Si es tu primera vez, ingresá tu PIN de compra.';
         }
+
         if (pin.length != 4) {
           throw 'El PIN debe tener 4 dígitos.';
         }
 
-        final pinDoc = await fs.collection('purchase_codes').doc(pin).get();
+        final pinDoc =
+            await fs.collection('purchase_codes').doc(pin).get();
+
         if (!pinDoc.exists) {
           throw 'PIN inválido.';
         }
+
         final pinData = pinDoc.data()!;
+
         if (pinData['used'] == true) {
           throw 'Este PIN ya fue utilizado.';
         }
 
-        // Crear cuenta en Auth
         final cred = await auth.createUserWithEmailAndPassword(
           email: email,
           password: password,
         );
 
-        // Crear doc de usuario (sin rubro todavía → onboarding lo completa)
         await fs.collection('users').doc(cred.user!.uid).set({
           'uid': cred.user!.uid,
           'username': username,
@@ -105,7 +109,6 @@ class _LoginScreenState extends State<LoginScreen> {
           'createdAt': FieldValue.serverTimestamp(),
         });
 
-        // Marcar PIN como usado
         await fs.collection('purchase_codes').doc(pin).update({
           'used': true,
           'usedBy': cred.user!.uid,
@@ -113,21 +116,26 @@ class _LoginScreenState extends State<LoginScreen> {
         });
       }
 
-      // Limpiar trial
       await TrialManager.clear();
 
       if (!mounted) return;
       context.go('/onboarding');
     } on FirebaseAuthException catch (e) {
       String msg = 'No se pudo iniciar sesión';
-      if (e.code == 'user-not-found') msg = 'Usuario no encontrado';
-      if (e.code == 'wrong-password') msg = 'Contraseña incorrecta';
+
+      if (e.code == 'user-not-found') {
+        msg = 'Usuario no encontrado';
+      }
+      if (e.code == 'wrong-password') {
+        msg = 'Contraseña incorrecta';
+      }
       if (e.code == 'email-already-in-use') {
         msg = 'Ese usuario ya existe. Probá iniciar sesión sin PIN.';
       }
       if (e.code == 'invalid-credential') {
         msg = 'Usuario o contraseña incorrectos';
       }
+
       setState(() => _error = msg);
     } catch (e) {
       setState(() => _error = e.toString());
@@ -162,59 +170,75 @@ class _LoginScreenState extends State<LoginScreen> {
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 30),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const SizedBox(height: 12),
+
+                    // LOGO
                     Center(
-                      child: Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: theme.dividerColor),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.calendar_month_rounded,
-                          color: AppColors.blue,
-                          size: 28,
+                      child: Image.asset(
+                        'assets/logo.webp',
+                        width: 210,
+                        height: 105,
+                        fit: BoxFit.contain,
+                      ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    Text(
+                      'Bienvenido de nuevo',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.7,
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    Text(
+                      'Ingresá a tu cuenta para continuar.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.58,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 20),
-                    Text(
-                      'Ingresá a tu cuenta',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleLarge?.copyWith(fontSize: 18),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Si es tu primera vez, ingresá tu PIN de compra.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 28),
+
+                    const SizedBox(height: 34),
+
+                    _FieldLabel(label: 'USUARIO'),
+                    const SizedBox(height: 8),
 
                     TextFormField(
                       controller: _userCtrl,
                       autocorrect: false,
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
-                        hintText: 'Usuario',
+                        hintText: 'Tu nombre de usuario',
                         prefixIcon: Icon(Icons.person_outline_rounded),
                       ),
                     ),
-                    const SizedBox(height: 12),
+
+                    const SizedBox(height: 20),
+
+                    _FieldLabel(label: 'CONTRASEÑA'),
+                    const SizedBox(height: 8),
+
                     TextFormField(
                       controller: _passCtrl,
                       obscureText: !_showPass,
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
-                        hintText: 'Contraseña',
-                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        hintText: 'Tu contraseña',
+                        prefixIcon:
+                            const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _showPass
@@ -227,52 +251,115 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+
+                    const SizedBox(height: 20),
+
+                    _FieldLabel(label: 'PIN DE COMPRA'),
+                    const SizedBox(height: 8),
+
                     TextFormField(
                       controller: _pinCtrl,
                       keyboardType: TextInputType.number,
                       maxLength: 4,
                       decoration: const InputDecoration(
-                        hintText: 'PIN de compra (solo nuevos)',
+                        hintText: 'Solo para cuentas nuevas',
                         prefixIcon: Icon(Icons.vpn_key_outlined),
                         counterText: '',
                       ),
                     ),
 
+                    const SizedBox(height: 12),
+
                     if (_error != null) ...[
-                      const SizedBox(height: 8),
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.all(13),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          color: isDark
-                              ? AppColors.dangerSoft(true)
-                              : AppColors.dangerSoft(false),
-                        ),
-                        child: Text(
-                          _error!,
-                          style: const TextStyle(
-                            color: AppColors.danger,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                          borderRadius: BorderRadius.circular(12),
+                          color: AppColors.dangerSoft(isDark),
+                          border: Border.all(
+                            color: AppColors.danger.withValues(
+                              alpha: 0.18,
+                            ),
                           ),
                         ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              color: AppColors.danger,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(
+                                  color: AppColors.danger,
+                                  fontSize: 12.5,
+                                  height: 1.45,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(height: 12),
                     ],
 
-                    const SizedBox(height: 20),
-                    ElevatedButton(
-                      onPressed: _loading ? null : _submit,
-                      child: _loading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: AppColors.white,
+                    const SizedBox(height: 8),
+
+                    SizedBox(
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: _loading ? null : _submit,
+                        style: ElevatedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                        ),
+                        child: _loading
+                            ? const SizedBox(
+                                height: 21,
+                                width: 21,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.white,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    'Ingresar',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  SizedBox(width: 9),
+                                  Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 19,
+                                  ),
+                                ],
                               ),
-                            )
-                          : const Text('Ingresar'),
+                      ),
+                    ),
+
+                    const SizedBox(height: 28),
+
+                    Text(
+                      'AGENDAOK',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 2.5,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.35,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -280,6 +367,26 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FieldLabel extends StatelessWidget {
+  final String label;
+
+  const _FieldLabel({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Text(
+      label,
+      style: theme.textTheme.labelSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: 1.1,
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.65),
       ),
     );
   }

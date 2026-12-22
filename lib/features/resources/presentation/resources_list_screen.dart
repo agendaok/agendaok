@@ -1,5 +1,7 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/professional.dart';
@@ -55,6 +57,7 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final vocab = _user?.rubro.vocab;
     final title = vocab?.profesionales ?? 'Recursos';
     final showSchedule = vocab?.resourceHasOwnSchedule ?? true;
@@ -70,39 +73,78 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,
-          color: AppColors.blue,
+          color: AppColors.accent,
           child: FutureBuilder<List<Professional>>(
             future: _future,
             builder: (context, snap) {
               if (snap.connectionState == ConnectionState.waiting) {
                 return const Center(
                   child: SizedBox(
-                    height: 22,
-                    width: 22,
+                    height: 24,
+                    width: 24,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                 );
               }
+
               final list = snap.data ?? const <Professional>[];
+
               if (list.isEmpty) {
                 return _Empty(
-                  label: (vocab?.resourceLabel ?? 'recurso'),
-                  plural: (vocab?.profesionales.toLowerCase() ?? 'recursos'),
+                  label: vocab?.resourceLabel ?? 'recurso',
+                  plural: vocab?.profesionales.toLowerCase() ?? 'recursos',
                   onCreate: () => _openForm(),
                 );
               }
-              return ListView.separated(
+
+              final activeCount = list.where((e) => e.active).length;
+
+              return ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 120),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => _ResourceCard(
-                  resource: list[i],
-                  showSchedule: showSchedule,
-                  onTap: () => _openForm(resource: list[i]),
-                  onToggle: (v) => _toggleActive(list[i], v),
-                  onScheduleTap: () => _openSchedule(list[i]),
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 120),
+                children: [
+                  _SummaryPanel(
+                    title: title,
+                    total: list.length,
+                    active: activeCount,
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    children: [
+                      Text(
+                        'Listado',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${list.length} ${list.length == 1 ? 'registrado' : 'registrados'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.55,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ...List.generate(list.length, (i) {
+                    final resource = list[i];
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _ResourceCard(
+                        resource: resource,
+                        showSchedule: showSchedule,
+                        onTap: () => _openForm(resource: resource),
+                        onToggle: (v) => _toggleActive(resource, v),
+                        onScheduleTap: () => _openSchedule(resource),
+                      ),
+                    );
+                  }),
+                ],
               );
             },
           ),
@@ -110,11 +152,175 @@ class _ResourcesListScreenState extends State<ResourcesListScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _openForm(),
-        icon: const Icon(Icons.add_rounded, size: 22),
+        icon: const Icon(Icons.add_rounded, size: 21),
         label: Text(vocab?.resourceSingular ?? 'Añadir'),
         shape: const StadiumBorder(),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+    );
+  }
+}
+
+class _SummaryPanel extends StatelessWidget {
+  final String title;
+  final int total;
+  final int active;
+
+  const _SummaryPanel({
+    required this.title,
+    required this.total,
+    required this.active,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppColors.darkSurfaceElevated
+            : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.accentSoft(isDark),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(
+                  Icons.groups_2_outlined,
+                  color: AppColors.accent,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Administrá tus recursos y disponibilidad.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.58,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _SummaryValue(
+                  label: 'Total',
+                  value: total.toString(),
+                  icon: Icons.people_outline_rounded,
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 34,
+                color: theme.dividerColor,
+              ),
+              Expanded(
+                child: _SummaryValue(
+                  label: 'Activos',
+                  value: active.toString(),
+                  icon: Icons.check_circle_outline_rounded,
+                  valueColor: AppColors.success,
+                ),
+              ),
+              Container(
+                width: 1,
+                height: 34,
+                color: theme.dividerColor,
+              ),
+              Expanded(
+                child: _SummaryValue(
+                  label: 'Inactivos',
+                  value: (total - active).toString(),
+                  icon: Icons.pause_circle_outline_rounded,
+                  valueColor: theme.colorScheme.onSurface.withValues(
+                    alpha: 0.55,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryValue extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  final Color? valueColor;
+
+  const _SummaryValue({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(
+          icon,
+          size: 17,
+          color: valueColor ??
+              theme.colorScheme.onSurface.withValues(alpha: 0.55),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          value,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: valueColor,
+            height: 1,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            fontSize: 11,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -134,49 +340,64 @@ class _Empty extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(horizontal: 24),
       children: [
-        const SizedBox(height: 80),
+        const SizedBox(height: 90),
         Center(
           child: Container(
-            width: 72,
-            height: 72,
+            width: 82,
+            height: 82,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color:
-                  isDark ? AppColors.blueSoft(true) : AppColors.blueSoft(false),
+              color: AppColors.accentSoft(isDark),
             ),
-            child: const Icon(
-              Icons.group_outlined,
-              size: 32,
-              color: AppColors.blue,
+            child: Icon(
+              Icons.groups_2_outlined,
+              size: 36,
+              color: AppColors.accent,
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 22),
         Text(
           'Aún no tenés $plural',
           textAlign: TextAlign.center,
-          style: theme.textTheme.titleMedium,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Text(
-          'Añadí tu primer $label para empezar a organizar tus horarios.',
+          'Añadí tu primer $label para empezar a organizar tus horarios y administrar tu disponibilidad.',
           textAlign: TextAlign.center,
-          style: theme.textTheme.bodySmall,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.58),
+            height: 1.5,
+          ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 26),
         Center(
           child: OutlinedButton.icon(
             onPressed: onCreate,
             icon: const Icon(Icons.add_rounded, size: 18),
             label: Text('Añadir $label'),
             style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 44),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              foregroundColor: AppColors.accent,
+              side: BorderSide(
+                color: AppColors.accent.withValues(alpha: 0.45),
+              ),
+              minimumSize: const Size(0, 46),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
             ),
           ),
         ),
@@ -206,115 +427,157 @@ class _ResourceCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final hasCustomSchedule = resource.weeklySchedule != null;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 4, 10),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: resource.active
-                      ? (isDark
-                          ? AppColors.blueSoft(true)
-                          : AppColors.blueSoft(false))
-                      : AppColors.graySoft(isDark),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  resource.name.isEmpty
-                      ? '?'
-                      : resource.name.substring(0, 1).toUpperCase(),
-                  style: TextStyle(
-                    color: resource.active ? AppColors.blue : AppColors.gray,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: BorderRadius.circular(17),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(17),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(13, 13, 9, 13),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: resource.active
+                        ? AppColors.accentSoft(isDark)
+                        : AppColors.graySoft(isDark),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    resource.name.isEmpty
+                        ? '?'
+                        : resource.name.substring(0, 1).toUpperCase(),
+                    style: TextStyle(
+                      color: resource.active
+                          ? AppColors.accent
+                          : AppColors.gray,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      resource.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 14.5,
-                        color: resource.active
-                            ? theme.colorScheme.onSurface
-                            : AppColors.gray,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Text(
-                          resource.active ? 'Activo' : 'Inactivo',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 11.5,
-                            color: resource.active
-                                ? AppColors.green
-                                : AppColors.gray,
-                            fontWeight: FontWeight.w600,
-                          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        resource.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: resource.active
+                              ? theme.colorScheme.onSurface
+                              : AppColors.gray,
                         ),
-                        if (showSchedule && hasCustomSchedule) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(4),
-                              color: isDark
-                                  ? AppColors.blueSoft(true)
-                                  : AppColors.blueSoft(false),
-                            ),
-                            child: const Text(
-                              'Horario propio',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.blue,
-                              ),
-                            ),
-                          ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 5),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 7,
+                        runSpacing: 5,
+                        children: [
+                          _StatusLabel(active: resource.active),
+                          if (showSchedule && hasCustomSchedule)
+                            _ScheduleLabel(isDark: isDark),
                         ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (showSchedule)
-                IconButton(
-                  icon: const Icon(
-                    Icons.access_time_rounded,
-                    size: 20,
-                    color: AppColors.gray,
+                      ),
+                    ],
                   ),
-                  tooltip: 'Horario',
-                  onPressed: onScheduleTap,
                 ),
-              Switch(
-                value: resource.active,
-                onChanged: onToggle,
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.gray,
-                size: 22,
-              ),
-            ],
+                if (showSchedule)
+                  IconButton(
+                    icon: const Icon(
+                      Icons.access_time_rounded,
+                      size: 20,
+                    ),
+                    color: theme.colorScheme.onSurface.withValues(
+                      alpha: 0.55,
+                    ),
+                    tooltip: 'Horario',
+                    onPressed: onScheduleTap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                Switch(
+                  value: resource.active,
+                  onChanged: onToggle,
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: theme.colorScheme.onSurface.withValues(
+                    alpha: 0.35,
+                  ),
+                  size: 21,
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusLabel extends StatelessWidget {
+  final bool active;
+
+  const _StatusLabel({required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: active
+            ? AppColors.greenSoft(isDark)
+            : AppColors.graySoft(isDark),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        active ? 'Activo' : 'Inactivo',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: active ? AppColors.success : AppColors.gray,
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleLabel extends StatelessWidget {
+  final bool isDark;
+
+  const _ScheduleLabel({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.accentSoft(isDark),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        'Horario propio',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.accent,
         ),
       ),
     );

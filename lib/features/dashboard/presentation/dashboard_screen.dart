@@ -463,6 +463,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 // ENCABEZADO
 // ------------------------------------------------------------
 
+
 class _DashboardHeader extends StatelessWidget {
   final bool isTrial;
   final Duration trialLeft;
@@ -482,12 +483,22 @@ class _DashboardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final headerColor = isDark
+        ? AppColors.header
+        : AppColors.white;
+
+    final foregroundColor = isDark
+        ? Colors.white
+        : AppColors.black;
+
     return Container(
-      color: AppColors.header,
+      color: headerColor,
       child: SafeArea(
         bottom: false,
         child: SizedBox(
-          height: 72,
+          height: 80,
           child: Row(
             children: [
               SizedBox(
@@ -495,25 +506,25 @@ class _DashboardHeader extends StatelessWidget {
                 child: IconButton(
                   tooltip: 'Menú',
                   onPressed: onMenuTap,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.menu_rounded,
-                    color: Colors.white,
+                    color: foregroundColor,
                     size: 25,
                   ),
                 ),
               ),
-
               Expanded(
                 child: Center(
                   child: Image.asset(
-                    'assets/logodark.webp',
-                    height: 39,
+                    isDark
+                        ? 'assets/logodark.webp'
+                        : 'assets/logo.webp',
+                    height: 56,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.high,
                   ),
                 ),
               ),
-
               SizedBox(
                 width: 86,
                 child: Center(

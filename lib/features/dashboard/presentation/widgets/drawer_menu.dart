@@ -1,3 +1,4 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -55,7 +56,9 @@ class DrawerMenu extends StatelessWidget {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return 'AO';
     if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase();
+    return (parts[0].substring(0, 1) +
+            parts[1].substring(0, 1))
+        .toUpperCase();
   }
 
   Future<void> _showPublicLink(BuildContext context) async {
@@ -65,7 +68,8 @@ class DrawerMenu extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-              'Necesitás iniciar sesión con tu cuenta real para tener link público.'),
+            'Necesitás iniciar sesión con tu cuenta real para tener link público.',
+          ),
         ),
       );
       return;
@@ -76,6 +80,7 @@ class DrawerMenu extends StatelessWidget {
         'Reservá tu turno en ${user.businessName.isEmpty ? 'mi negocio' : user.businessName}: $url';
 
     if (!context.mounted) return;
+
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -92,8 +97,13 @@ class DrawerMenu extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.gray, width: 0.4),
+                color: Theme.of(ctx).brightness == Brightness.dark
+                    ? AppColors.darkSurfaceElevated
+                    : AppColors.lightBackground,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Theme.of(ctx).dividerColor,
+                ),
               ),
               child: SelectableText(
                 url,
@@ -124,14 +134,17 @@ class DrawerMenu extends StatelessWidget {
               );
               try {
                 if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  await launchUrl(
+                    uri,
+                    mode: LaunchMode.externalApplication,
+                  );
                 }
               } catch (_) {}
             },
             child: const Text(
               'Compartir',
               style: TextStyle(
-                color: AppColors.green,
+                color: AppColors.success,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -150,51 +163,65 @@ class DrawerMenu extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final vocab = user.rubro.vocab;
-    final name = user.businessName.isEmpty ? 'Mi negocio' : user.businessName;
+    final name = user.businessName.isEmpty
+        ? 'Mi negocio'
+        : user.businessName;
 
     return Drawer(
       backgroundColor: theme.colorScheme.surface,
       child: SafeArea(
         child: Column(
           children: [
+            // ENCABEZADO DEL NEGOCIO
             Container(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
               child: Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 54,
+                    height: 54,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppColors.blueSoft(isDark),
+                      color: AppColors.accentSoft(isDark),
+                      borderRadius: BorderRadius.circular(17),
+                      border: Border.all(
+                        color: AppColors.accent.withValues(alpha: 0.18),
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       _initials(name),
                       style: const TextStyle(
-                        color: AppColors.blue,
-                        fontSize: 15,
+                        color: AppColors.accent,
+                        fontSize: 19,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.3,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 14),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           name,
-                          style: theme.textTheme.titleMedium,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                          ),
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 5),
                         Text(
                           user.rubro.label,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(fontSize: 11.5),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -202,11 +229,21 @@ class DrawerMenu extends StatelessWidget {
                 ],
               ),
             ),
-            Divider(color: theme.dividerColor, height: 1),
+
+            Divider(
+              color: theme.dividerColor,
+              height: 1,
+              indent: 20,
+              endIndent: 20,
+            ),
+
+            // OPCIONES
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
                 children: [
+                  _SectionLabel(label: 'GESTIÓN'),
+
                   _Item(
                     icon: Icons.add_circle_outline_rounded,
                     label: vocab.agendamientoAction,
@@ -216,7 +253,7 @@ class DrawerMenu extends StatelessWidget {
                     },
                   ),
                   _Item(
-                    icon: Icons.list_alt_rounded,
+                    icon: Icons.calendar_month_outlined,
                     label: 'Agenda',
                     onTap: () {
                       Navigator.of(context).pop();
@@ -247,10 +284,10 @@ class DrawerMenu extends StatelessWidget {
                       await _showPublicLink(context);
                     },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(color: theme.dividerColor, height: 1),
-                  ),
+
+                  const SizedBox(height: 18),
+                  const _SectionLabel(label: 'CONFIGURACIÓN'),
+
                   _Item(
                     icon: Icons.store_outlined,
                     label: 'Editar empresa',
@@ -259,30 +296,59 @@ class DrawerMenu extends StatelessWidget {
                       onEditBusiness();
                     },
                   ),
+
+                  // MODO OSCURO
                   ListenableBuilder(
                     listenable: ThemeController.instance,
                     builder: (context, _) {
-                      final isDarkMode = ThemeController.instance.isDark;
-                      return ListTile(
-                        leading: Icon(
-                          isDarkMode
-                              ? Icons.dark_mode_outlined
-                              : Icons.light_mode_outlined,
-                          color: AppColors.gray,
-                          size: 22,
+                      final isDarkMode =
+                          ThemeController.instance.isDark;
+
+                      return Container(
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 3,
                         ),
-                        title: const Text(
-                          'Modo oscuro',
-                          style: TextStyle(fontSize: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 3,
                         ),
-                        trailing: Switch(
-                          value: isDarkMode,
-                          onChanged: (v) =>
-                              ThemeController.instance.setDark(v),
+                        decoration: BoxDecoration(
+                          color: isDarkMode
+                              ? AppColors.darkSurfaceElevated
+                              : AppColors.lightBackground,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isDarkMode
+                                  ? Icons.dark_mode_outlined
+                                  : Icons.light_mode_outlined,
+                              color: AppColors.accent,
+                              size: 21,
+                            ),
+                            const SizedBox(width: 13),
+                            Expanded(
+                              child: Text(
+                                'Modo oscuro',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            Switch.adaptive(
+                              value: isDarkMode,
+                              onChanged: (v) =>
+                                  ThemeController.instance.setDark(v),
+                            ),
+                          ],
                         ),
                       );
                     },
                   ),
+
                   _Item(
                     icon: Icons.lock_outline_rounded,
                     label: 'Cambiar contraseña',
@@ -291,10 +357,10 @@ class DrawerMenu extends StatelessWidget {
                       onChangePassword();
                     },
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Divider(color: theme.dividerColor, height: 1),
-                  ),
+
+                  const SizedBox(height: 18),
+                  const _SectionLabel(label: 'CUENTA'),
+
                   _Item(
                     icon: Icons.logout_rounded,
                     label: 'Cerrar sesión',
@@ -307,18 +373,53 @@ class DrawerMenu extends StatelessWidget {
                 ],
               ),
             ),
+
+            // PIE
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                AppConstants.developerFooter,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontSize: 9.5,
-                  letterSpacing: 1.0,
-                  fontWeight: FontWeight.w600,
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+              child: Column(
+                children: [
+                  Divider(
+                    color: theme.dividerColor,
+                    height: 1,
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    AppConstants.developerFooter,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9,
+                      letterSpacing: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: theme.textTheme.bodySmall?.color
+                          ?.withValues(alpha: 0.65),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  final String label;
+
+  const _SectionLabel({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 9),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.25,
+          color: AppColors.accent.withValues(alpha: 0.85),
         ),
       ),
     );
@@ -341,16 +442,31 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ListTile(
-      leading: Icon(icon, color: color ?? AppColors.gray, size: 22),
-      title: Text(
-        label,
-        style: TextStyle(
-          fontSize: 14,
-          color: color ?? theme.colorScheme.onSurface,
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        minLeadingWidth: 25,
+        horizontalTitleGap: 12,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
         ),
+        leading: Icon(
+          icon,
+          color: color ?? AppColors.accent,
+          size: 21,
+        ),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: color ?? theme.colorScheme.onSurface,
+          ),
+        ),
+        onTap: onTap,
       ),
-      onTap: onTap,
     );
   }
 }
