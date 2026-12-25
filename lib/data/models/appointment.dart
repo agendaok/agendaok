@@ -2,6 +2,8 @@ import '../../core/scheduling/time_slot.dart';
 import 'appointment_status.dart';
 
 class Appointment {
+  static const Object _unset = Object();
+
   final String id;
   final String ownerUid;
   final String? professionalId;
@@ -16,11 +18,11 @@ class Appointment {
   final DateTime expireAt;
 
   // Extras por rubro (todos opcionales)
-  final String? notes;        // Salud (alertas para el profesional)
-  final String? petName;      // Veterinaria
-  final List<String>? petAlerts; // Veterinaria (multi-select)
-  final String? visitType;    // Comercio (dropdown)
-  final int? partySize;       // Gastronomía
+  final String? notes;
+  final String? petName;
+  final List<String>? petAlerts;
+  final String? visitType;
+  final int? partySize;
 
   const Appointment({
     this.id = '',
@@ -45,17 +47,19 @@ class Appointment {
   Appointment copyWith({
     String? id,
     AppointmentStatus? status,
-    String? professionalId,
-    String? notes,
-    String? petName,
-    List<String>? petAlerts,
-    String? visitType,
-    int? partySize,
+    Object? professionalId = _unset,
+    Object? notes = _unset,
+    Object? petName = _unset,
+    Object? petAlerts = _unset,
+    Object? visitType = _unset,
+    Object? partySize = _unset,
   }) =>
       Appointment(
         id: id ?? this.id,
         ownerUid: ownerUid,
-        professionalId: professionalId ?? this.professionalId,
+        professionalId: identical(professionalId, _unset)
+            ? this.professionalId
+            : professionalId as String?,
         clientName: clientName,
         clientPhone: clientPhone,
         serviceName: serviceName,
@@ -65,11 +69,19 @@ class Appointment {
         status: status ?? this.status,
         createdAt: createdAt,
         expireAt: expireAt,
-        notes: notes ?? this.notes,
-        petName: petName ?? this.petName,
-        petAlerts: petAlerts ?? this.petAlerts,
-        visitType: visitType ?? this.visitType,
-        partySize: partySize ?? this.partySize,
+        notes: identical(notes, _unset) ? this.notes : notes as String?,
+        petName: identical(petName, _unset)
+            ? this.petName
+            : petName as String?,
+        petAlerts: identical(petAlerts, _unset)
+            ? this.petAlerts
+            : petAlerts as List<String>?,
+        visitType: identical(visitType, _unset)
+            ? this.visitType
+            : visitType as String?,
+        partySize: identical(partySize, _unset)
+            ? this.partySize
+            : partySize as int?,
       );
 
   DateTime get dateOnly => DateTime(date.year, date.month, date.day);
@@ -89,15 +101,27 @@ class Appointment {
       'createdAt': createdAt.toIso8601String(),
       'expireAt': expireAt.toIso8601String(),
     };
-    if (notes != null && notes!.isNotEmpty) map['notes'] = notes;
-    if (petName != null && petName!.isNotEmpty) map['petName'] = petName;
+
+    if (notes != null && notes!.isNotEmpty) {
+      map['notes'] = notes;
+    }
+
+    if (petName != null && petName!.isNotEmpty) {
+      map['petName'] = petName;
+    }
+
     if (petAlerts != null && petAlerts!.isNotEmpty) {
       map['petAlerts'] = petAlerts;
     }
+
     if (visitType != null && visitType!.isNotEmpty) {
       map['visitType'] = visitType;
     }
-    if (partySize != null) map['partySize'] = partySize;
+
+    if (partySize != null) {
+      map['partySize'] = partySize;
+    }
+
     return map;
   }
 

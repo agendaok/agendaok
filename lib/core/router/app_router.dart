@@ -1,7 +1,9 @@
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../data/models/appointment.dart';
 import '../../data/models/professional.dart';
 import '../../data/repositories/repositories.dart';
@@ -36,14 +38,15 @@ final GoRouter appRouter = GoRouter(
   redirect: (context, state) async {
     final loc = state.uri.path;
 
-if (loc == '/b' || loc.startsWith('/b/')) {
-  return null;
-}
+    if (loc == '/b' || loc.startsWith('/b/')) {
+      return null;
+    }
 
     final logged = _hasFirebaseSession;
 
     if (!logged) {
       final trialExpired = await TrialManager.isExpired();
+
       if (trialExpired) {
         if (loc == '/locked' || loc == '/login') return null;
         return '/locked';
@@ -56,22 +59,27 @@ if (loc == '/b' || loc.startsWith('/b/')) {
       }
 
       if (user == null) {
-        if (loc == '/onboarding' || loc == '/locked' || loc == '/login') {
+        if (loc == '/onboarding' ||
+            loc == '/locked' ||
+            loc == '/login') {
           return null;
         }
         return '/onboarding';
       }
 
       final needsOnboarding = !user.rubroSet || user.businessName.isEmpty;
+
       if (needsOnboarding) {
         return loc == '/onboarding' ? null : '/onboarding';
       }
 
       if (loc == '/onboarding') return '/dashboard';
+
       return null;
     }
 
     final user = await Repositories.user().get();
+
     final needsOnboarding =
         user == null || !user.rubroSet || user.businessName.isEmpty;
 
@@ -85,38 +93,76 @@ if (loc == '/b' || loc.startsWith('/b/')) {
         loc == '/locked') {
       return '/dashboard';
     }
+
     return null;
   },
   routes: [
-    GoRoute(path: '/', builder: (_, __) => const SizedBox.shrink()),
-    GoRoute(path: '/onboarding', builder: (_, __) => const OnboardingScreen()),
-    GoRoute(path: '/dashboard', builder: (_, __) => const DashboardScreen()),
-    GoRoute(path: '/locked', builder: (_, __) => const LockedScreen()),
-    GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
     GoRoute(
-        path: '/change-password',
-        builder: (_, __) => const ChangePasswordScreen()),
+      path: '/',
+      builder: (_, __) => const SizedBox.shrink(),
+    ),
     GoRoute(
-        path: '/new-appointment',
-        builder: (_, __) => const NewAppointmentScreen()),
+      path: '/onboarding',
+      builder: (_, __) => const OnboardingScreen(),
+    ),
+    GoRoute(
+      path: '/dashboard',
+      builder: (_, __) => const DashboardScreen(),
+    ),
+    GoRoute(
+      path: '/locked',
+      builder: (_, __) => const LockedScreen(),
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (_, __) => const LoginScreen(),
+    ),
+    GoRoute(
+      path: '/change-password',
+      builder: (_, __) => const ChangePasswordScreen(),
+    ),
+    GoRoute(
+      path: '/new-appointment',
+      builder: (_, state) {
+        final appointment = state.extra is Appointment
+            ? state.extra as Appointment
+            : null;
+
+        return NewAppointmentScreen(
+          appointment: appointment,
+        );
+      },
+    ),
     GoRoute(
       path: '/appointment',
       builder: (_, state) {
         final appointment = state.extra is Appointment
             ? state.extra as Appointment
             : null;
-        return AppointmentDetailScreen(appointment: appointment);
+
+        return AppointmentDetailScreen(
+          appointment: appointment,
+        );
       },
     ),
-    GoRoute(path: '/agenda', builder: (_, __) => const AgendaListScreen()),
-    GoRoute(path: '/resources', builder: (_, __) => const ResourcesListScreen()),
+    GoRoute(
+      path: '/agenda',
+      builder: (_, __) => const AgendaListScreen(),
+    ),
+    GoRoute(
+      path: '/resources',
+      builder: (_, __) => const ResourcesListScreen(),
+    ),
     GoRoute(
       path: '/resources/form',
       builder: (_, state) {
         final resource = state.extra is Professional
             ? state.extra as Professional
             : null;
-        return ResourceFormScreen(resource: resource);
+
+        return ResourceFormScreen(
+          resource: resource,
+        );
       },
     ),
     GoRoute(
@@ -125,7 +171,10 @@ if (loc == '/b' || loc.startsWith('/b/')) {
         final pro = state.extra is Professional
             ? state.extra as Professional
             : null;
-        return ScheduleScreen(professional: pro);
+
+        return ScheduleScreen(
+          professional: pro,
+        );
       },
     ),
     GoRoute(
@@ -133,21 +182,32 @@ if (loc == '/b' || loc.startsWith('/b/')) {
       builder: (_, state) {
         if (state.extra is DayScheduleArgs) {
           final args = state.extra as DayScheduleArgs;
+
           return DaySlotsScreen(
             dayOfWeek: args.dayOfWeek,
             professional: args.professional,
           );
         }
+
         final day = state.extra is int ? state.extra as int : 1;
-        return DaySlotsScreen(dayOfWeek: day);
+
+        return DaySlotsScreen(
+          dayOfWeek: day,
+        );
       },
     ),
-    GoRoute(path: '/business', builder: (_, __) => const EditBusinessScreen()),
+    GoRoute(
+      path: '/business',
+      builder: (_, __) => const EditBusinessScreen(),
+    ),
     GoRoute(
       path: '/b/:uid',
       builder: (_, state) {
         final uid = state.pathParameters['uid'] ?? '';
-        return PublicBookingScreen(ownerUid: uid);
+
+        return PublicBookingScreen(
+          ownerUid: uid,
+        );
       },
     ),
     GoRoute(
@@ -156,7 +216,10 @@ if (loc == '/b' || loc.startsWith('/b/')) {
         final appointment = state.extra is Appointment
             ? state.extra as Appointment
             : null;
-        return BookingSuccessScreen(appointment: appointment);
+
+        return BookingSuccessScreen(
+          appointment: appointment,
+        );
       },
     ),
   ],

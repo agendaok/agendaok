@@ -1,3 +1,4 @@
+
 import 'package:url_launcher/url_launcher.dart';
 
 class WhatsAppLauncher {
@@ -7,20 +8,41 @@ class WhatsAppLauncher {
     required String phone,
     required String message,
   }) async {
-    final clean = phone.replaceAll(RegExp(r'[^\d]'), '');
+    var clean = phone.replaceAll(RegExp(r'[^\d]'), '');
+
     if (clean.isEmpty) return false;
 
-    final uri = Uri.parse(
-      'https://wa.me/$clean?text=${Uri.encodeComponent(message)}',
+    // Normalización de números paraguayos.
+    if (clean.startsWith('595')) {
+      // Ya tiene código internacional.
+    } else {
+      if (clean.startsWith('0')) {
+        clean = clean.substring(1);
+      }
+      clean = '595$clean';
+    }
+
+    if (clean.length < 11 || clean.length > 15) {
+      return false;
+    }
+
+    final uri = Uri.https(
+      'wa.me',
+      '/$clean',
+      {'text': message},
     );
 
     try {
       if (await canLaunchUrl(uri)) {
-        return await launchUrl(uri, mode: LaunchMode.externalApplication);
+        return await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
       }
     } catch (_) {
-      // Ignoramos errores de url_launcher (ej: Windows sin navegador)
+      // Error al abrir WhatsApp.
     }
+
     return false;
   }
 }
