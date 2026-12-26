@@ -29,6 +29,20 @@ class FirestoreAppointmentLockService {
 
   static const String _general = '_general';
 
+  String _dateKey(DateTime date) {
+    return '${date.year.toString().padLeft(4, '0')}-'
+        '${date.month.toString().padLeft(2, '0')}-'
+        '${date.day.toString().padLeft(2, '0')}';
+  }
+
+  String _prefix(Appointment a) =>
+      '${a.ownerUid}_${_dateKey(a.date)}_${a.slot.formatted}';
+
+  String _lockKey(Appointment a, String professionalId) =>
+      '${_prefix(a)}_$professionalId';
+
+  String _guardKey(Appointment a) => '${_prefix(a)}_guard';
+
   Future<Appointment> save({
     required Appointment appointment,
     required String ownerUid,
@@ -90,7 +104,6 @@ class FirestoreAppointmentLockService {
     final appointmentRef = _appointments.doc(appointmentId);
 
     return _db.runTransaction<Appointment?>((transaction) async {
-      // 1. Leer la reserva actual.
       final appointmentSnapshot =
           await transaction.get(appointmentRef);
 
@@ -123,103 +136,169 @@ class FirestoreAppointmentLockService {
         throw StateError('El negocio de la reserva no coincide.');
       }
 
-      // 2. Validar profesionales dentro de la transacción.
-      final validCandidateProfessionalIds = <String>[];
+      final oldBlocks =
+          previous != null && previous.status.blocksSlot;
 
-      if (next != null && next.status.blocksSlot) {
-        final idsToValidate = next.professionalId != null
-            ? [next.professionalId!]
-            : candidateProfessionalIds.toSet().toList();
+      final newBlocks =
+          next != null && next.status.blocksSlot;
 
-        for (final id in idsToValidate) {
-          final professionalSnapshot =
-              await transaction.get(_professionals.doc(id));
+      // Leer profesionales antes de cualquier escritura.
+      final candidateIds = candidateProfessionalIds.toSet().toList();
 
-          final data = professionalSnapshot.data();
+      final professionalIdsToRead = <String>{
+        if (newBlocks && next!.professionalId != null)
+          next.professionalId!,
+        if (newBlocks && next!.professionalId == null)
+          ...candidateIds,
+      };
 
-          final isValid = professionalSnapshot.exists &&
-              data != null &&
-              data['ownerUid'] == ownerUid &&
-              data['active'] == true;
+      final professionalSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{};
 
-          if (isValid) {
-            validCandidateProfessionalIds.add(id);
-          }
-        }
+      for (final id in professionalIdsToRead) {
+        professionalSnapshots[id] =
+            await transaction.get(_professionals.doc(id));
+      }
 
-        if (next.professionalId != null &&
-            validCandidateProfessionalIds.isEmpty) {
+      final validCandidates = professionalSnapshots.entries
+          .where((entry) {
+            final data = entry.value.data();
+
+            return entry.value.exists &&
+                data != null &&
+                data['ownerUid'] == ownerUid &&
+                data['active'] == true;
+          })
+          .map((entry) => entry.key)
+          .toList();
+
+      if (newBlocks && next!.professionalId != null) {
+        final data =
+            professionalSnapshots[next.professionalId!]!.data();
+
+        if (data == null ||
+            data['ownerUid'] != ownerUid ||
+            data['active'] != true) {
           throw StateError(
             'El profesional seleccionado ya no está disponible.',
           );
         }
       }
 
-      // 3. Preparar los documentos de bloqueo necesarios.
-      final refs =
+      // Preparar todos los bloqueos y coordinadores.
+      final lockRefs =
           <String, DocumentReference<Map<String, dynamic>>>{};
 
-      if (previous != null && previous.status.blocksSlot) {
-        final ref = _lockReference(previous);
-        refs[ref.path] = ref;
-      }
+      final guardRefs =
+          <String, DocumentReference<Map<String, dynamic>>>{};
 
-      if (next != null && next.status.blocksSlot) {
-        final ref = _lockReference(next);
-        refs[ref.path] = ref;
-      }
+      final guardMetadata = <String, Map<String, String>>{};
 
-      // 4. Leer todos los bloqueos antes de escribir.
-      final snapshots =
-          <String, DocumentSnapshot<Map<String, dynamic>>>{};
+      void addSlot(
+        Appointment appointment, {
+        required List<String> professionalIds,
+        required bool includeGeneral,
+      }) {
+        final prefix = _prefix(appointment);
 
-      for (final entry in refs.entries) {
-        snapshots[entry.key] = await transaction.get(entry.value);
-      }
+        final guardKey = '${prefix}_guard';
 
-      final occupancy = <String, Map<String, String>>{};
+        guardRefs[guardKey] = _locks.doc(guardKey);
 
-      for (final entry in refs.entries) {
-        final map = <String, String>{};
-        final raw = snapshots[entry.key]?.data()?['appointments'];
+        guardMetadata[guardKey] = {
+          'date': _dateKey(appointment.date),
+          'slot': appointment.slot.formatted,
+        };
 
-        if (raw is Map) {
-          for (final item in raw.entries) {
-            if (item.key is String && item.value is String) {
-              map[item.key as String] = item.value as String;
-            }
-          }
+        if (includeGeneral) {
+          final key = '${prefix}_$_general';
+          lockRefs[key] = _locks.doc(key);
         }
 
-        occupancy[entry.key] = map;
+        for (final id in professionalIds) {
+          final key = '${prefix}_$id';
+          lockRefs[key] = _locks.doc(key);
+        }
       }
 
-      // 5. Liberar el bloqueo anterior de esta reserva.
-      if (previous != null && previous.status.blocksSlot) {
-        final oldRef = _lockReference(previous);
-        final oldMap = occupancy[oldRef.path]!;
-
-        oldMap.removeWhere(
-          (key, value) => value == appointmentId,
+      if (oldBlocks) {
+        addSlot(
+          previous!,
+          professionalIds: [
+            previous.professionalId ?? _general,
+          ],
+          includeGeneral: previous.professionalId != null,
         );
       }
 
-      // 6. Asignar profesional si el cliente eligió
-      // "Sin preferencia".
-      if (next != null &&
-          next.status.blocksSlot &&
-          next.professionalId == null &&
-          candidateProfessionalIds.isNotEmpty) {
-        final map = occupancy[_lockReference(next).path]!;
+      if (newBlocks) {
+        if (next!.professionalId != null) {
+          addSlot(
+            next,
+            professionalIds: [next.professionalId!],
+            includeGeneral: true,
+          );
+        } else if (validCandidates.isNotEmpty) {
+          addSlot(
+            next,
+            professionalIds: validCandidates,
+            includeGeneral: true,
+          );
+        } else {
+          addSlot(
+            next,
+            professionalIds: [_general],
+            includeGeneral: false,
+          );
+        }
+      }
+
+      // Todas las lecturas de bloqueos y guards antes de escribir.
+      final lockSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{};
+
+      for (final entry in lockRefs.entries) {
+        lockSnapshots[entry.key] =
+            await transaction.get(entry.value);
+      }
+
+      final guardSnapshots =
+          <String, DocumentSnapshot<Map<String, dynamic>>>{};
+
+      for (final entry in guardRefs.entries) {
+        guardSnapshots[entry.key] =
+            await transaction.get(entry.value);
+      }
+
+      bool isFree(String key) {
+        final existing =
+            lockSnapshots[key]?.data()?['appointmentId'];
+
+        return existing == null || existing == appointmentId;
+      }
+
+      final previousLockKey = oldBlocks
+          ? _lockKey(
+              previous!,
+              previous.professionalId ?? _general,
+            )
+          : null;
+
+      // Asignación automática.
+      if (newBlocks &&
+          next!.professionalId == null &&
+          validCandidates.isNotEmpty) {
+        if (!isFree(_lockKey(next, _general))) {
+          throw const SlotAlreadyBookedException();
+        }
 
         String? selected;
 
-        for (final id in validCandidateProfessionalIds) {
-          if (map.containsKey(_general)) continue;
-          if (map.containsKey(id)) continue;
-
-          selected = id;
-          break;
+        for (final id in validCandidates) {
+          if (isFree(_lockKey(next, id))) {
+            selected = id;
+            break;
+          }
         }
 
         if (selected == null) {
@@ -229,45 +308,72 @@ class FirestoreAppointmentLockService {
         next = next.copyWith(professionalId: selected);
       }
 
-      // 7. Comprobar y ocupar el horario.
-      if (next != null && next.status.blocksSlot) {
-        final map = occupancy[_lockReference(next).path]!;
-        final key = _occupancyKey(next.professionalId);
+      String? nextLockKey;
 
-        if (key == _general) {
-          if (map.isNotEmpty) {
-            throw const SlotAlreadyBookedException();
-          }
-        } else {
-          if (map.containsKey(_general) || map.containsKey(key)) {
-            throw const SlotAlreadyBookedException();
+      if (newBlocks) {
+        final professionalId = next!.professionalId ?? _general;
+
+        nextLockKey = _lockKey(next, professionalId);
+
+        if (professionalId != _general &&
+            !isFree(_lockKey(next, _general))) {
+          throw const SlotAlreadyBookedException();
+        }
+
+        if (professionalId == _general) {
+          for (final id in validCandidates) {
+            if (!isFree(_lockKey(next, id))) {
+              throw const SlotAlreadyBookedException();
+            }
           }
         }
 
-        map[key] = appointmentId;
+        if (!isFree(nextLockKey)) {
+          throw const SlotAlreadyBookedException();
+        }
       }
 
-      // 8. Guardar los bloqueos, incluso cuando quedan vacíos.
-      for (final entry in refs.entries) {
-        final ref = entry.value;
-        final map = occupancy[entry.key]!;
+      // Liberar bloqueo anterior si cambió o dejó de bloquear.
+      if (previousLockKey != null &&
+          previousLockKey != nextLockKey) {
+        final oldRef = lockRefs[previousLockKey];
 
-        final slotData = _slotDataFromRef(
-          previous,
-          next,
-          entry.key,
-        );
+        if (oldRef != null) {
+          transaction.delete(oldRef);
+        }
+      }
 
-        transaction.set(ref, {
+      // Crear o actualizar bloqueo nuevo.
+      if (newBlocks && nextLockKey != null) {
+        final nextRef = lockRefs[nextLockKey]!;
+
+        transaction.set(nextRef, {
           'ownerUid': ownerUid,
-          'date': slotData['date'],
-          'slot': slotData['slot'],
-          'appointments': map,
+          'date': _dateKey(next!.date),
+          'slot': next.slot.formatted,
+          'professionalId': next.professionalId ?? _general,
+          'appointmentId': appointmentId,
+        });
+      }
+
+      // Actualizar guards de los horarios afectados.
+      for (final entry in guardRefs.entries) {
+        final oldRevision =
+            guardSnapshots[entry.key]?.data()?['revision'];
+
+        final revision =
+            oldRevision is int ? oldRevision : 0;
+
+        transaction.set(entry.value, {
+          'ownerUid': ownerUid,
+          'date': guardMetadata[entry.key]!['date'],
+          'slot': guardMetadata[entry.key]!['slot'],
+          'revision': revision + 1,
           'lastAppointmentId': appointmentId,
         });
       }
 
-      // 9. Guardar o eliminar la reserva.
+      // Guardar o eliminar reserva.
       if (deleteAppointment) {
         transaction.delete(appointmentRef);
         return null;
@@ -276,51 +382,12 @@ class FirestoreAppointmentLockService {
       if (next != null) {
         transaction.set(appointmentRef, {
           ...next.toJson(),
+          'id': appointmentId,
           'ownerUid': ownerUid,
         });
       }
 
       return next;
     });
-  }
-
-  String _occupancyKey(String? professionalId) {
-    return professionalId ?? _general;
-  }
-
-  DocumentReference<Map<String, dynamic>> _lockReference(
-    Appointment appointment,
-  ) {
-    final lockId = '${appointment.ownerUid}_'
-        '${_dateKey(appointment.date)}_'
-        '${appointment.slot.formatted.replaceAll(':', '-')}';
-
-    return _locks.doc(lockId);
-  }
-
-  String _dateKey(DateTime date) {
-    final year = date.year.toString().padLeft(4, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-
-    return '$year-$month-$day';
-  }
-
-  Map<String, String> _slotDataFromRef(
-    Appointment? previous,
-    Appointment? next,
-    String path,
-  ) {
-    final appointment = [
-      previous,
-      next,
-    ].whereType<Appointment>().firstWhere(
-      (a) => _lockReference(a).path == path,
-    );
-
-    return {
-      'date': _dateKey(appointment.date),
-      'slot': appointment.slot.formatted,
-    };
   }
 }

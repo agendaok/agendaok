@@ -387,201 +387,196 @@ class _NewAppointmentScreenState extends State<NewAppointmentScreen> {
     setState(() => _slot = picked);
   }
 
-  
+  Future<void> _save() async {
+    if (_saving) return;
 
-Future<void> _save() async {
-  if (_saving) return;
+    final existing = widget.appointment;
 
-  final existing = widget.appointment;
-
-  if (!widget.isEditing) {
+    // Las mismas validaciones se aplican al crear y al editar.
     if (!_formKey.currentState!.validate()) return;
-  }
 
-  if (_slot == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Elegí un horario')),
-    );
-    return;
-  }
+    if (_slot == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Elegí un horario')),
+      );
+      return;
+    }
 
-  final dateOnly = DateTime(_date.year, _date.month, _date.day);
+    final dateOnly = DateTime(_date.year, _date.month, _date.day);
 
-  final originalDate = existing == null
-      ? null
-      : DateTime(
-          existing.date.year,
-          existing.date.month,
-          existing.date.day,
-        );
+    final originalDate = existing == null
+        ? null
+        : DateTime(
+            existing.date.year,
+            existing.date.month,
+            existing.date.day,
+          );
 
-  final dateChanged =
-      existing == null || originalDate != dateOnly;
+    final dateChanged =
+        existing == null || originalDate != dateOnly;
 
-  final slotChanged =
-      existing == null || existing.slot != _slot;
+    final slotChanged =
+        existing == null || existing.slot != _slot;
 
-  final professionalChanged = existing != null &&
-      (_professional?.id ?? existing.professionalId) !=
-          existing.professionalId;
+    final professionalChanged = existing != null &&
+        (_professional?.id ?? existing.professionalId) !=
+            existing.professionalId;
 
-  if ((dateChanged || slotChanged || professionalChanged) &&
-      _configuredSlots.isNotEmpty &&
-      !_configuredSlots.contains(_slot)) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Ese horario no está en la agenda del profesional',
+    if ((dateChanged || slotChanged || professionalChanged) &&
+        _configuredSlots.isNotEmpty &&
+        !_configuredSlots.contains(_slot)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ese horario no está en la agenda del profesional',
+          ),
         ),
-      ),
-    );
-    return;
-  }
+      );
+      return;
+    }
 
-  final free = _slotResolver.isFree(
-    slot: _slot!,
-    professionalId:
-        _professional?.id ?? existing?.professionalId,
-    appointmentsOnDate: _appointmentsOnDate,
-  );
-
-  if (!free) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Ese horario ya está ocupado'),
-      ),
-    );
-    return;
-  }
-
-  setState(() => _saving = true);
-
-  try {
-    final now = DateTime.now();
-    final vocab = _user?.rubro.vocab;
-
-    final notesText = _notesCtrl.text.trim();
-    final petNameText = _petNameCtrl.text.trim();
-    final partySizeText = _partySizeCtrl.text.trim();
-
-    final appointment = Appointment(
-      id: existing?.id ?? '',
-      ownerUid: existing?.ownerUid ?? _user?.uid ?? 'local',
+    final free = _slotResolver.isFree(
+      slot: _slot!,
       professionalId:
           _professional?.id ?? existing?.professionalId,
-      clientName: _nameCtrl.text.trim(),
-      clientPhone: _phoneCtrl.text.trim(),
-      serviceName: _serviceCtrl.text.trim(),
-      price: Currency.parse(_priceCtrl.text) ?? 0,
-      date: dateOnly,
-      slot: _slot!,
-      status: existing?.status ?? AppointmentStatus.confirmed,
-      createdAt: existing?.createdAt ?? now,
-      expireAt: dateOnly.add(const Duration(days: 1)),
-      notes: vocab?.showNotes == true
-          ? (notesText.isEmpty ? null : notesText)
-          : existing?.notes,
-      petName: vocab?.showPetInfo == true
-          ? (petNameText.isEmpty ? null : petNameText)
-          : existing?.petName,
-      petAlerts: vocab?.showPetInfo == true
-          ? (_petAlerts.isEmpty
-              ? null
-              : List<String>.from(_petAlerts))
-          : existing?.petAlerts,
-      visitType: vocab?.showVisitType == true
-          ? _visitType
-          : existing?.visitType,
-      partySize: vocab?.showPartySize == true
-          ? (partySizeText.isEmpty
-              ? null
-              : int.tryParse(partySizeText))
-          : existing?.partySize,
+      appointmentsOnDate: _appointmentsOnDate,
     );
 
-    await Repositories.appointment().upsert(appointment);
-
-    if (!mounted) return;
-
-    // Avisar solamente si era una reserva confirmada
-    // y cambió la fecha u horario.
-    final shouldNotify = existing != null &&
-        existing.status == AppointmentStatus.confirmed &&
-        (dateChanged || slotChanged) &&
-        appointment.clientPhone.trim().isNotEmpty;
-
-    if (shouldNotify) {
-      final dateFormatted = _fmtDate(dateOnly);
-
-      final message = MessageTemplates.forRescheduled(
-        clientName: appointment.clientName,
-        businessName: _user?.businessName ?? 'nuestro negocio',
-        dateFormatted: dateFormatted,
-        timeFormatted: appointment.slot.formatted,
-        serviceName: appointment.serviceName,
-      );
-
-      final send = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Reserva reprogramada'),
-          content: const Text(
-            '¿Querés avisarle al cliente por WhatsApp '
-            'sobre la nueva fecha y horario?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
-              child: const Text('Ahora no'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
-              child: const Text('Enviar WhatsApp'),
-            ),
-          ],
+    if (!free) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ese horario ya está ocupado'),
         ),
       );
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    try {
+      final now = DateTime.now();
+      final vocab = _user?.rubro.vocab;
+
+      final notesText = _notesCtrl.text.trim();
+      final petNameText = _petNameCtrl.text.trim();
+      final partySizeText = _partySizeCtrl.text.trim();
+
+      final appointment = Appointment(
+        id: existing?.id ?? '',
+        ownerUid: existing?.ownerUid ?? _user?.uid ?? 'local',
+        professionalId:
+            _professional?.id ?? existing?.professionalId,
+        clientName: _nameCtrl.text.trim(),
+        clientPhone: _phoneCtrl.text.trim(),
+        serviceName: _serviceCtrl.text.trim(),
+        price: Currency.parse(_priceCtrl.text) ?? 0,
+        date: dateOnly,
+        slot: _slot!,
+        status: existing?.status ?? AppointmentStatus.confirmed,
+        createdAt: existing?.createdAt ?? now,
+        expireAt: dateOnly.add(const Duration(days: 1)),
+        notes: vocab?.showNotes == true
+            ? (notesText.isEmpty ? null : notesText)
+            : existing?.notes,
+        petName: vocab?.showPetInfo == true
+            ? (petNameText.isEmpty ? null : petNameText)
+            : existing?.petName,
+        petAlerts: vocab?.showPetInfo == true
+            ? (_petAlerts.isEmpty
+                ? null
+                : List<String>.from(_petAlerts))
+            : existing?.petAlerts,
+        visitType: vocab?.showVisitType == true
+            ? _visitType
+            : existing?.visitType,
+        partySize: vocab?.showPartySize == true
+            ? (partySizeText.isEmpty
+                ? null
+                : int.tryParse(partySizeText))
+            : existing?.partySize,
+      );
+
+      await Repositories.appointment().upsert(appointment);
 
       if (!mounted) return;
 
-      if (send == true) {
-        final opened = await WhatsAppLauncher.open(
-          phone: appointment.clientPhone,
-          message: message,
+      final shouldNotify = existing != null &&
+          existing.status == AppointmentStatus.confirmed &&
+          (dateChanged || slotChanged) &&
+          appointment.clientPhone.trim().isNotEmpty;
+
+      if (shouldNotify) {
+        final dateFormatted = _fmtDate(dateOnly);
+
+        final message = MessageTemplates.forRescheduled(
+          clientName: appointment.clientName,
+          businessName: _user?.businessName ?? 'nuestro negocio',
+          dateFormatted: dateFormatted,
+          timeFormatted: appointment.slot.formatted,
+          serviceName: appointment.serviceName,
+        );
+
+        final send = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Reserva reprogramada'),
+            content: const Text(
+              '¿Querés avisarle al cliente por WhatsApp '
+              'sobre la nueva fecha y horario?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, false),
+                child: const Text('Ahora no'),
+              ),
+              ElevatedButton(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, true),
+                child: const Text('Enviar WhatsApp'),
+              ),
+            ],
+          ),
         );
 
         if (!mounted) return;
 
-        if (!opened) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'No se pudo abrir WhatsApp. '
-                'Verificá el número del cliente.',
-              ),
-            ),
+        if (send == true) {
+          final opened = await WhatsAppLauncher.open(
+            phone: appointment.clientPhone,
+            message: message,
           );
+
+          if (!mounted) return;
+
+          if (!opened) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'No se pudo abrir WhatsApp. '
+                  'Verificá el número del cliente.',
+                ),
+              ),
+            );
+          }
         }
       }
-    }
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    context.pop();
-  } catch (e) {
-    if (!mounted) return;
+      context.pop();
+    } catch (e) {
+      if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Error al guardar: $e')),
-    );
-  } finally {
-    if (mounted) {
-      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error al guardar: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
   }
-}
 
   String _fmtDate(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/'
@@ -671,7 +666,6 @@ Future<void> _save() async {
                           Icon(Icons.person_outline_rounded),
                     ),
                     validator: (v) {
-                      if (widget.isEditing) return null;
                       return (v == null || v.trim().isEmpty)
                           ? 'Requerido'
                           : null;
@@ -716,7 +710,6 @@ Future<void> _save() async {
                         setState(() => _visitType = v);
                       },
                       validator: (v) {
-                        if (widget.isEditing) return null;
                         return v == null ? 'Requerido' : null;
                       },
                     ),
@@ -740,8 +733,6 @@ Future<void> _save() async {
                       ),
                     ),
                     validator: (v) {
-                      if (widget.isEditing) return null;
-
                       if (vocab?.serviceRequired == true &&
                           (v == null || v.trim().isEmpty)) {
                         return 'Requerido';
@@ -764,7 +755,8 @@ Future<void> _save() async {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       hintText: 'Precio (Gs.)',
-                      prefixIcon: Icon(Icons.attach_money_rounded),
+                      prefixIcon:
+                          Icon(Icons.attach_money_rounded),
                     ),
                   ),
 
@@ -915,7 +907,6 @@ Future<void> _save() async {
                         });
                       },
                       validator: (v) {
-                        if (widget.isEditing) return null;
                         return v == null ? 'Requerido' : null;
                       },
                     ),
@@ -950,15 +941,17 @@ Future<void> _save() async {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: borderColor),
+                          borderRadius:
+                              BorderRadius.circular(16),
+                          border:
+                              Border.all(color: borderColor),
                         ),
                         child: Row(
                           children: [
                             Icon(
                               Icons.event_busy_outlined,
-                              color:
-                                  theme.colorScheme.onSurfaceVariant,
+                              color: theme.colorScheme
+                                  .onSurfaceVariant,
                               size: 20,
                             ),
                             const SizedBox(width: 12),
@@ -1007,7 +1000,8 @@ Future<void> _save() async {
                             AppColors.accent.withValues(alpha: 0.45),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius:
+                              BorderRadius.circular(16),
                         ),
                       ),
                       child: _saving

@@ -14,21 +14,19 @@ class PublicRepository {
   late final FirestoreAppointmentLockService _lockService =
       FirestoreAppointmentLockService(firestore: _db);
 
-  static const String _general = '_general';
-
   Future<AppUser?> getBusiness(String ownerUid) async {
-  final doc = await _db
-      .collection('public_businesses')
-      .doc(ownerUid)
-      .get();
+    final doc = await _db
+        .collection('public_businesses')
+        .doc(ownerUid)
+        .get();
 
-  if (!doc.exists) return null;
+    if (!doc.exists) return null;
 
-  return AppUser.fromJson({
-    ...doc.data()!,
-    'uid': ownerUid,
-  });
-}
+    return AppUser.fromJson({
+      ...doc.data()!,
+      'uid': ownerUid,
+    });
+  }
 
   Future<List<Professional>> getActiveProfessionals(
     String ownerUid,
@@ -52,8 +50,8 @@ class PublicRepository {
       );
   }
 
-  /// Devuelve únicamente información de ocupación.
-  /// Nunca descarga nombres, teléfonos ni notas de clientes.
+  /// Devuelve solamente información de ocupación.
+  /// Incluye reservas generales y reservas por profesional.
   Future<List<Appointment>> getAllAppointments(
     String ownerUid,
   ) async {
@@ -63,53 +61,52 @@ class PublicRepository {
         .get();
 
     final appointments = <Appointment>[];
+    final seen = <String>{};
 
     for (final doc in snap.docs) {
       final data = doc.data();
 
       final dateString = data['date'] as String?;
       final slotString = data['slot'] as String?;
-      final rawAppointments = data['appointments'];
+      final appointmentId = data['appointmentId'] as String?;
+      final lockProfessionalId =
+          data['professionalId'] as String?;
 
       if (dateString == null ||
           slotString == null ||
-          rawAppointments is! Map) {
+          appointmentId == null ||
+          lockProfessionalId == null ||
+          !seen.add(appointmentId)) {
         continue;
       }
 
       final date = DateTime.tryParse(dateString);
       if (date == null) continue;
 
-      final dateOnly = DateTime(date.year, date.month, date.day);
-      final slot = TimeSlot.parse(slotString);
+      final status = AppointmentStatus.fromId(
+        data['status'] as String? ?? 'pending',
+      );
 
-      for (final entry in rawAppointments.entries) {
-        if (entry.key is! String || entry.value is! String) {
-          continue;
-        }
+      if (!status.blocksSlot) continue;
 
-        final professionalKey = entry.key as String;
-        final appointmentId = entry.value as String;
-
-        appointments.add(
-          Appointment(
-            id: appointmentId,
-            ownerUid: ownerUid,
-            professionalId: professionalKey == _general
-                ? null
-                : professionalKey,
-            clientName: '',
-            clientPhone: '',
-            serviceName: '',
-            price: 0,
-            date: dateOnly,
-            slot: slot,
-            status: AppointmentStatus.pending,
-            createdAt: dateOnly,
-            expireAt: dateOnly.add(const Duration(days: 1)),
-          ),
-        );
-      }
+      appointments.add(
+        Appointment(
+          id: appointmentId,
+          ownerUid: ownerUid,
+          professionalId: lockProfessionalId == '_general'
+              ? null
+              : lockProfessionalId,
+          clientName: '',
+          clientPhone: '',
+          serviceName: '',
+          price: 0,
+          date: DateTime(date.year, date.month, date.day),
+          slot: TimeSlot.parse(slotString),
+          status: status,
+          createdAt: date,
+          expireAt: date.add(const Duration(days: 1)),
+        ),
+      );
     }
 
     return appointments;
