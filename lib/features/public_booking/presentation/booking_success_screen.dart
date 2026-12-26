@@ -6,36 +6,23 @@ import '../../../data/models/appointment.dart';
 
 class BookingSuccessScreen extends StatelessWidget {
   final Appointment? appointment;
+  final String ownerUid;
 
   const BookingSuccessScreen({
     super.key,
     this.appointment,
+    required this.ownerUid,
   });
 
   String _fmtDate(DateTime d) {
     const dias = [
-      'Lunes',
-      'Martes',
-      'Miércoles',
-      'Jueves',
-      'Viernes',
-      'Sábado',
-      'Domingo',
+      'Lunes', 'Martes', 'Miércoles', 'Jueves',
+      'Viernes', 'Sábado', 'Domingo',
     ];
 
     const meses = [
-      'ene',
-      'feb',
-      'mar',
-      'abr',
-      'may',
-      'jun',
-      'jul',
-      'ago',
-      'sep',
-      'oct',
-      'nov',
-      'dic',
+      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+      'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
     ];
 
     return '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]}';
@@ -49,9 +36,7 @@ class BookingSuccessScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isDark
@@ -64,11 +49,8 @@ class BookingSuccessScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.receipt_long_outlined,
-                size: 18,
-                color: AppColors.accent,
-              ),
+              Icon(Icons.receipt_long_outlined,
+                  size: 18, color: AppColors.accent),
               const SizedBox(width: 9),
               const Text(
                 'DETALLES DE TU RESERVA',
@@ -80,78 +62,50 @@ class BookingSuccessScreen extends StatelessWidget {
               ),
             ],
           ),
-
           const SizedBox(height: 20),
-
           Row(
             children: [
-              _detailIcon(
-                Icons.calendar_today_outlined,
-                isDark,
-              ),
+              _detailIcon(Icons.calendar_today_outlined, isDark),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Fecha',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.gray,
-                      ),
-                    ),
+                    const Text('Fecha', style: TextStyle(
+                      fontSize: 11, color: AppColors.gray,
+                    )),
                     const SizedBox(height: 4),
-                    Text(
-                      _fmtDate(a.date),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    Text(_fmtDate(a.date), style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600,
+                    )),
                   ],
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 17),
-
           Divider(
             height: 1,
             color: isDark
                 ? Colors.white.withValues(alpha: 0.07)
                 : Colors.black.withValues(alpha: 0.06),
           ),
-
           const SizedBox(height: 17),
-
           Row(
             children: [
-              _detailIcon(
-                Icons.access_time_rounded,
-                isDark,
-              ),
+              _detailIcon(Icons.access_time_rounded, isDark),
               const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Horario',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.gray,
-                      ),
-                    ),
+                    const Text('Horario', style: TextStyle(
+                      fontSize: 11, color: AppColors.gray,
+                    )),
                     const SizedBox(height: 4),
-                    Text(
-                      a.slot.formatted,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    Text(a.slot.formatted, style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w700,
+                    )),
                   ],
                 ),
               ),
@@ -170,11 +124,7 @@ class BookingSuccessScreen extends StatelessWidget {
         color: AppColors.accentSoft(isDark),
         borderRadius: BorderRadius.circular(13),
       ),
-      child: Icon(
-        icon,
-        color: AppColors.accent,
-        size: 19,
-      ),
+      child: Icon(icon, color: AppColors.accent, size: 19),
     );
   }
 
@@ -200,7 +150,6 @@ class BookingSuccessScreen extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const SizedBox(height: 24),
-
                     Container(
                       width: 100,
                       height: 100,
@@ -214,9 +163,7 @@ class BookingSuccessScreen extends StatelessWidget {
                           height: 72,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: AppColors.green.withValues(
-                              alpha: 0.13,
-                            ),
+                            color: AppColors.green.withValues(alpha: 0.13),
                           ),
                           child: const Icon(
                             Icons.check_rounded,
@@ -226,9 +173,7 @@ class BookingSuccessScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 28),
-
                     Text(
                       '¡Solicitud enviada!',
                       textAlign: TextAlign.center,
@@ -238,9 +183,7 @@ class BookingSuccessScreen extends StatelessWidget {
                         letterSpacing: -0.6,
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
                     Text(
                       'Tu solicitud de reserva fue recibida correctamente. '
                       'El negocio se pondrá en contacto con vos por WhatsApp '
@@ -252,14 +195,11 @@ class BookingSuccessScreen extends StatelessWidget {
                         fontSize: 13,
                       ),
                     ),
-
                     if (a != null) ...[
                       const SizedBox(height: 30),
                       _bookingDetails(context, a, isDark),
                     ],
-
                     const SizedBox(height: 20),
-
                     Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(15),
@@ -270,11 +210,8 @@ class BookingSuccessScreen extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            Icons.info_outline_rounded,
-                            color: AppColors.accent,
-                            size: 19,
-                          ),
+                          Icon(Icons.info_outline_rounded,
+                              color: AppColors.accent, size: 19),
                           const SizedBox(width: 11),
                           const Expanded(
                             child: Text(
@@ -290,19 +227,13 @@ class BookingSuccessScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 30),
-
                     SizedBox(
                       width: double.infinity,
                       height: 54,
                       child: ElevatedButton(
                         onPressed: () {
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go('/');
-                          }
+                          context.go('/b/$ownerUid');
                         },
                         style: ElevatedButton.styleFrom(
                           shape: RoundedRectangleBorder(
@@ -320,17 +251,12 @@ class BookingSuccessScreen extends StatelessWidget {
                               ),
                             ),
                             SizedBox(width: 9),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 19,
-                            ),
+                            Icon(Icons.arrow_forward_rounded, size: 19),
                           ],
                         ),
                       ),
                     ),
-
                     const SizedBox(height: 18),
-
                     const Text(
                       'Gracias por elegirnos.',
                       style: TextStyle(

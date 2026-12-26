@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -205,25 +206,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _openSupportWhatsapp() async {
     final uri = Uri.parse(
-      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, necesito soporte de AGENDA OK.')}',
+      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, necesito asistencia técnica con AGENDA OK.')}',
     );
 
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {}
   }
 
   Future<void> _openBuyWhatsapp() async {
     final uri = Uri.parse(
-      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, quiero comprar AGENDA OK para mi negocio.')}',
+      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, estoy interesado en adquirir AGENDA OK. Quisiera conocer los planes y cómo puedo realizar la compra.')}',
     );
 
     try {
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
+      await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {}
   }
 
@@ -282,7 +285,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (result == 'buy') {
       await _openBuyWhatsapp();
     } else if (result == 'login') {
-      context.go('/login');
+      context.push('/login');
     }
   }
 
@@ -353,9 +356,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onTimerTap: _showTrialDialog,
               onCopyTap: _copyPublicLink,
             ),
-
             _DatePill(text: _fmtToday()),
-
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _refresh,
@@ -449,6 +450,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             FloatingActionButtonLocation.endFloat,
         bottomNavigationBar: _BottomBar(
           onSupport: _openSupportWhatsapp,
+          onFaq: () => context.push('/faq'),
           borderColor: isDark
               ? AppColors.darkBorder
               : AppColors.lightBorder,
@@ -461,7 +463,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 // ------------------------------------------------------------
 // ENCABEZADO
 // ------------------------------------------------------------
-
 
 class _DashboardHeader extends StatelessWidget {
   final bool isTrial;
@@ -562,7 +563,7 @@ class _TrialTimerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const totalSeconds = 30 * 60;
+    const totalSeconds = 6 * 60 * 60;
 
     final fraction = (remaining.inSeconds / totalSeconds)
         .clamp(0.0, 1.0);
@@ -620,6 +621,7 @@ class _TrialTimerButton extends StatelessWidget {
 // BOTÓN DE COPIAR ENLACE PÚBLICO
 // ------------------------------------------------------------
 
+
 class _CopyLinkButton extends StatelessWidget {
   final VoidCallback onTap;
 
@@ -629,10 +631,24 @@ class _CopyLinkButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final foregroundColor = isDark
+        ? Colors.white
+        : AppColors.accent;
+
+    final backgroundColor = isDark
+        ? Colors.white.withValues(alpha: 0.09)
+        : AppColors.accent.withValues(alpha: 0.08);
+
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.13)
+        : AppColors.accent.withValues(alpha: 0.20);
+
     return Tooltip(
       message: 'Copiar mi link público',
       child: Material(
-        color: Colors.white.withValues(alpha: 0.09),
+        color: backgroundColor,
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
           onTap: onTap,
@@ -645,24 +661,24 @@ class _CopyLinkButton extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(11),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.13),
+                color: borderColor,
                 width: 0.8,
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
                   Icons.copy_rounded,
-                  color: Colors.white,
+                  color: foregroundColor,
                   size: 15,
                 ),
-                SizedBox(width: 5),
+                const SizedBox(width: 5),
                 Text(
                   'Copiar',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: foregroundColor,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                   ),
@@ -788,9 +804,7 @@ class _EmptyToday extends StatelessWidget {
                           color: AppColors.accent,
                         ),
                       ),
-
                       const SizedBox(height: 22),
-
                       Text(
                         'Sin agendamientos para hoy',
                         textAlign: TextAlign.center,
@@ -800,9 +814,7 @@ class _EmptyToday extends StatelessWidget {
                           letterSpacing: -0.2,
                         ),
                       ),
-
                       const SizedBox(height: 8),
-
                       Text(
                         'Cuando crees el primero, va a aparecer acá.',
                         textAlign: TextAlign.center,
@@ -811,9 +823,7 @@ class _EmptyToday extends StatelessWidget {
                           height: 1.5,
                         ),
                       ),
-
                       const SizedBox(height: 26),
-
                       SizedBox(
                         height: 46,
                         child: OutlinedButton.icon(
@@ -898,10 +908,12 @@ class _ErrorToday extends StatelessWidget {
 
 class _BottomBar extends StatelessWidget {
   final VoidCallback onSupport;
+  final VoidCallback onFaq;
   final Color borderColor;
 
   const _BottomBar({
     required this.onSupport,
+    required this.onFaq,
     required this.borderColor,
   });
 
@@ -960,9 +972,40 @@ class _BottomBar extends StatelessWidget {
               ),
             ),
           ),
-
+          const SizedBox(height: 2),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onFaq,
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.help_outline_rounded,
+                      size: 16,
+                      color: AppColors.accent,
+                    ),
+                    SizedBox(width: 7),
+                    Text(
+                      'Preguntas frecuentes',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.accent,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           const SizedBox(height: 3),
-
           Text(
             AppConstants.developerFooter,
             style: theme.textTheme.labelSmall?.copyWith(

@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 class WhatsAppLauncher {
   /// Abre WhatsApp con el número y mensaje dados.
-  /// Devuelve true si se abrió, false si falló o el número es inválido.
+  /// Devuelve true si se pudo iniciar la apertura del enlace.
   static Future<bool> open({
     required String phone,
     required String message,
@@ -13,16 +13,15 @@ class WhatsAppLauncher {
     if (clean.isEmpty) return false;
 
     // Normalización de números paraguayos.
-    if (clean.startsWith('595')) {
-      // Ya tiene código internacional.
-    } else {
+    if (!clean.startsWith('595')) {
       if (clean.startsWith('0')) {
         clean = clean.substring(1);
       }
       clean = '595$clean';
     }
 
-    if (clean.length < 11 || clean.length > 15) {
+    // Validación básica del número internacional.
+    if (clean.length < 10 || clean.length > 15) {
       return false;
     }
 
@@ -33,16 +32,12 @@ class WhatsAppLauncher {
     );
 
     try {
-      if (await canLaunchUrl(uri)) {
-        return await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
-      }
+      return await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
     } catch (_) {
-      // Error al abrir WhatsApp.
+      return false;
     }
-
-    return false;
   }
 }

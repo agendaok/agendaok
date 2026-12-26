@@ -6,7 +6,7 @@ class TrialManager {
   TrialManager._();
 
   static const _keyStart = 'trial_start_ms';
-  static const _duration = Duration(minutes: 30);
+  static const _duration = Duration(hours: 6);
 
   /// Llamar una vez al iniciar la app si NO hay sesión Firebase.
   /// Si ya había un trial guardado, no lo pisa (idempotente).

@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +13,7 @@ import '../../features/auth/presentation/change_password_screen.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/business/presentation/edit_business_screen.dart';
 import '../../features/dashboard/presentation/dashboard_screen.dart';
+import '../../features/help/presentation/faq_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/public_booking/presentation/booking_success_screen.dart';
 import '../../features/public_booking/presentation/public_booking_screen.dart';
@@ -109,6 +109,10 @@ final GoRouter appRouter = GoRouter(
       path: '/dashboard',
       builder: (_, __) => const DashboardScreen(),
     ),
+	GoRoute(
+  path: '/faq',
+  builder: (_, __) => const FaqScreen(),
+),
     GoRoute(
       path: '/locked',
       builder: (_, __) => const LockedScreen(),
@@ -211,16 +215,19 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(
-      path: '/b/:uid/success',
-      builder: (_, state) {
-        final appointment = state.extra is Appointment
-            ? state.extra as Appointment
-            : null;
+  path: '/b/:uid/success',
+  builder: (_, state) {
+    final appointment = state.extra is Appointment
+        ? state.extra as Appointment
+        : null;
 
-        return BookingSuccessScreen(
-          appointment: appointment,
-        );
-      },
-    ),
+    final uid = state.pathParameters['uid'] ?? '';
+
+    return BookingSuccessScreen(
+      appointment: appointment,
+      ownerUid: uid,
+    );
+  },
+),
   ],
 );
