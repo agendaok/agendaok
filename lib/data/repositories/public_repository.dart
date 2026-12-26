@@ -14,9 +14,10 @@ class PublicRepository {
   late final FirestoreAppointmentLockService _lockService =
       FirestoreAppointmentLockService(firestore: _db);
 
+  // Obtiene los datos del negocio directamente desde users.
   Future<AppUser?> getBusiness(String ownerUid) async {
     final doc = await _db
-        .collection('public_businesses')
+        .collection('users')
         .doc(ownerUid)
         .get();
 
@@ -28,6 +29,7 @@ class PublicRepository {
     });
   }
 
+  // Obtiene los profesionales activos del negocio.
   Future<List<Professional>> getActiveProfessionals(
     String ownerUid,
   ) async {
@@ -112,6 +114,7 @@ class PublicRepository {
     return appointments;
   }
 
+  // Crea una reserva pendiente desde la página pública.
   Future<Appointment> createPendingAppointment({
     required String ownerUid,
     required String? professionalId,
