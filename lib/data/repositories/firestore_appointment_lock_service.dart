@@ -24,8 +24,10 @@ class FirestoreAppointmentLockService {
   CollectionReference<Map<String, dynamic>> get _locks =>
       _db.collection('appointment_locks');
 
+  CollectionReference<Map<String, dynamic>> get _professionals =>
+      _db.collection('professionals');
+
   static const String _general = '_general';
-  static const String _legacyConflict = '__legacy_conflict__';
 
   Future<Appointment> save({
     required Appointment appointment,
@@ -85,21 +87,10 @@ class FirestoreAppointmentLockService {
     bool deleteAppointment = false,
     List<String> candidateProfessionalIds = const [],
   }) async {
-    // Detectar reservas antiguas sin documento de bloqueo.
-    final existingSnapshot = await _appointments
-        .where('ownerUid', isEqualTo: ownerUid)
-        .get();
-
-    final existingAppointments = existingSnapshot.docs.map((doc) {
-      return Appointment.fromJson({
-        ...doc.data(),
-        'id': doc.id,
-      });
-    }).toList();
-
     final appointmentRef = _appointments.doc(appointmentId);
 
     return _db.runTransaction<Appointment?>((transaction) async {
+      // 1. Leer la reserva actual.
       final appointmentSnapshot =
           await transaction.get(appointmentRef);
 
@@ -109,7 +100,9 @@ class FirestoreAppointmentLockService {
         final data = appointmentSnapshot.data()!;
 
         if (data['ownerUid'] != ownerUid) {
-          throw StateError('No tenés permiso para modificar esta reserva.');
+          throw StateError(
+            'No tenés permiso para modificar esta reserva.',
+          );
         }
 
         previous = Appointment.fromJson({
@@ -130,7 +123,39 @@ class FirestoreAppointmentLockService {
         throw StateError('El negocio de la reserva no coincide.');
       }
 
-      // Preparar todos los documentos que se deben leer.
+      // 2. Validar profesionales dentro de la transacción.
+      final validCandidateProfessionalIds = <String>[];
+
+      if (next != null && next.status.blocksSlot) {
+        final idsToValidate = next.professionalId != null
+            ? [next.professionalId!]
+            : candidateProfessionalIds.toSet().toList();
+
+        for (final id in idsToValidate) {
+          final professionalSnapshot =
+              await transaction.get(_professionals.doc(id));
+
+          final data = professionalSnapshot.data();
+
+          final isValid = professionalSnapshot.exists &&
+              data != null &&
+              data['ownerUid'] == ownerUid &&
+              data['active'] == true;
+
+          if (isValid) {
+            validCandidateProfessionalIds.add(id);
+          }
+        }
+
+        if (next.professionalId != null &&
+            validCandidateProfessionalIds.isEmpty) {
+          throw StateError(
+            'El profesional seleccionado ya no está disponible.',
+          );
+        }
+      }
+
+      // 3. Preparar los documentos de bloqueo necesarios.
       final refs =
           <String, DocumentReference<Map<String, dynamic>>>{};
 
@@ -144,7 +169,7 @@ class FirestoreAppointmentLockService {
         refs[ref.path] = ref;
       }
 
-      // Todas las lecturas ocurren antes de las escrituras.
+      // 4. Leer todos los bloqueos antes de escribir.
       final snapshots =
           <String, DocumentSnapshot<Map<String, dynamic>>>{};
 
@@ -169,39 +194,18 @@ class FirestoreAppointmentLockService {
         occupancy[entry.key] = map;
       }
 
-      // Incorporar reservas anteriores que todavía no tengan bloqueo.
-      for (final existing in existingAppointments) {
-        if (!existing.status.blocksSlot ||
-            existing.id == appointmentId) {
-          continue;
-        }
-
-        final ref = _lockReference(existing);
-        final map = occupancy[ref.path];
-
-        if (map == null) continue;
-
-        final key = _occupancyKey(existing.professionalId);
-        final currentId = map[key];
-
-        if (currentId == null) {
-          map[key] = existing.id;
-        } else if (currentId != existing.id) {
-          map[key] = _legacyConflict;
-        }
-      }
-
-      // Liberar la reserva anterior dentro de la transacción.
+      // 5. Liberar el bloqueo anterior de esta reserva.
       if (previous != null && previous.status.blocksSlot) {
         final oldRef = _lockReference(previous);
-        final oldMap = occupancy[oldRef.path];
+        final oldMap = occupancy[oldRef.path]!;
 
-        oldMap?.removeWhere(
+        oldMap.removeWhere(
           (key, value) => value == appointmentId,
         );
       }
 
-      // Asignar un profesional cuando no hay preferencia.
+      // 6. Asignar profesional si el cliente eligió
+      // "Sin preferencia".
       if (next != null &&
           next.status.blocksSlot &&
           next.professionalId == null &&
@@ -210,7 +214,7 @@ class FirestoreAppointmentLockService {
 
         String? selected;
 
-        for (final id in candidateProfessionalIds.toSet()) {
+        for (final id in validCandidateProfessionalIds) {
           if (map.containsKey(_general)) continue;
           if (map.containsKey(id)) continue;
 
@@ -225,7 +229,7 @@ class FirestoreAppointmentLockService {
         next = next.copyWith(professionalId: selected);
       }
 
-      // Validar disponibilidad.
+      // 7. Comprobar y ocupar el horario.
       if (next != null && next.status.blocksSlot) {
         final map = occupancy[_lockReference(next).path]!;
         final key = _occupancyKey(next.professionalId);
@@ -243,33 +247,27 @@ class FirestoreAppointmentLockService {
         map[key] = appointmentId;
       }
 
-      // Actualizar los bloqueos.
+      // 8. Guardar los bloqueos, incluso cuando quedan vacíos.
       for (final entry in refs.entries) {
         final ref = entry.value;
         final map = occupancy[entry.key]!;
 
-        if (map.isEmpty) {
-          if (snapshots[entry.key]?.exists == true) {
-            transaction.delete(ref);
-          }
-        } else {
-          final slotData = _slotDataFromRef(
-            previous,
-            next,
-            entry.key,
-          );
+        final slotData = _slotDataFromRef(
+          previous,
+          next,
+          entry.key,
+        );
 
-          transaction.set(ref, {
-            'ownerUid': ownerUid,
-            'date': slotData['date'],
-            'slot': slotData['slot'],
-            'appointments': map,
-            // Identifica la reserva modificada en esta operación.
-            'lastAppointmentId': appointmentId,
-          });
-        }
+        transaction.set(ref, {
+          'ownerUid': ownerUid,
+          'date': slotData['date'],
+          'slot': slotData['slot'],
+          'appointments': map,
+          'lastAppointmentId': appointmentId,
+        });
       }
 
+      // 9. Guardar o eliminar la reserva.
       if (deleteAppointment) {
         transaction.delete(appointmentRef);
         return null;

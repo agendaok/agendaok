@@ -14,16 +14,21 @@ class PublicRepository {
   late final FirestoreAppointmentLockService _lockService =
       FirestoreAppointmentLockService(firestore: _db);
 
+  static const String _general = '_general';
+
   Future<AppUser?> getBusiness(String ownerUid) async {
-    final doc = await _db.collection('users').doc(ownerUid).get();
+  final doc = await _db
+      .collection('public_businesses')
+      .doc(ownerUid)
+      .get();
 
-    if (!doc.exists) return null;
+  if (!doc.exists) return null;
 
-    return AppUser.fromJson({
-      ...doc.data()!,
-      'uid': ownerUid,
-    });
-  }
+  return AppUser.fromJson({
+    ...doc.data()!,
+    'uid': ownerUid,
+  });
+}
 
   Future<List<Professional>> getActiveProfessionals(
     String ownerUid,
@@ -47,20 +52,67 @@ class PublicRepository {
       );
   }
 
+  /// Devuelve únicamente información de ocupación.
+  /// Nunca descarga nombres, teléfonos ni notas de clientes.
   Future<List<Appointment>> getAllAppointments(
     String ownerUid,
   ) async {
     final snap = await _db
-        .collection('appointments')
+        .collection('appointment_locks')
         .where('ownerUid', isEqualTo: ownerUid)
         .get();
 
-    return snap.docs
-        .map((d) => Appointment.fromJson({
-              ...d.data(),
-              'id': d.id,
-            }))
-        .toList();
+    final appointments = <Appointment>[];
+
+    for (final doc in snap.docs) {
+      final data = doc.data();
+
+      final dateString = data['date'] as String?;
+      final slotString = data['slot'] as String?;
+      final rawAppointments = data['appointments'];
+
+      if (dateString == null ||
+          slotString == null ||
+          rawAppointments is! Map) {
+        continue;
+      }
+
+      final date = DateTime.tryParse(dateString);
+      if (date == null) continue;
+
+      final dateOnly = DateTime(date.year, date.month, date.day);
+      final slot = TimeSlot.parse(slotString);
+
+      for (final entry in rawAppointments.entries) {
+        if (entry.key is! String || entry.value is! String) {
+          continue;
+        }
+
+        final professionalKey = entry.key as String;
+        final appointmentId = entry.value as String;
+
+        appointments.add(
+          Appointment(
+            id: appointmentId,
+            ownerUid: ownerUid,
+            professionalId: professionalKey == _general
+                ? null
+                : professionalKey,
+            clientName: '',
+            clientPhone: '',
+            serviceName: '',
+            price: 0,
+            date: dateOnly,
+            slot: slot,
+            status: AppointmentStatus.pending,
+            createdAt: dateOnly,
+            expireAt: dateOnly.add(const Duration(days: 1)),
+          ),
+        );
+      }
+    }
+
+    return appointments;
   }
 
   Future<Appointment> createPendingAppointment({
@@ -78,7 +130,6 @@ class PublicRepository {
     final now = DateTime.now();
     final dateOnly = DateTime(date.year, date.month, date.day);
 
-    // Si no se eligió profesional, obtenemos candidatos activos.
     final candidates = professionalId == null
         ? (await getActiveProfessionals(ownerUid))
             .map((p) => p.id)
