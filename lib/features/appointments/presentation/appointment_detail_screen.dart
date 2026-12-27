@@ -341,22 +341,7 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
-        title: const Text('Detalle del turno'),
-        actions: [
-          if (canEdit)
-            IconButton(
-              tooltip: 'Editar turno',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: _busy ? null : _editAppointment,
-            ),
-          IconButton(
-            tooltip: 'Eliminar turno',
-            icon: const Icon(Icons.delete_outline_rounded),
-            color: AppColors.danger,
-            onPressed: _busy ? null : _delete,
-          ),
-          const SizedBox(width: 6),
-        ],
+                title: const Text('Detalle del turno'),
       ),
       body: SafeArea(
         child: Center(

@@ -31,6 +31,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late Future<List<Appointment>> _recentFuture;
 
   Timer? _trialTimer;
+  StreamSubscription<User?>? _authSubscription;
   Duration _trialLeft = Duration.zero;
 
   bool _isTrial = true;
@@ -44,7 +45,13 @@ void initState() {
 
   _loadUser();
   _recentFuture = _loadRecentAppointments();
-  _setupTrialWatch();
+    _setupTrialWatch();
+
+  if (Firebase.apps.isNotEmpty) {
+    _authSubscription = FirebaseAuth.instance
+        .authStateChanges()
+        .listen(_handleAuthStateChanged);
+  }
 }
 
 bool _hasFirebaseSession() {
@@ -53,6 +60,18 @@ bool _hasFirebaseSession() {
     return FirebaseAuth.instance.currentUser != null;
   } catch (_) {
     return false;
+  }
+}
+void _handleAuthStateChanged(User? user) {
+  if (user == null || !mounted) return;
+
+  _trialTimer?.cancel();
+
+  if (_isTrial) {
+    setState(() {
+      _isTrial = false;
+      _trialLeft = Duration.zero;
+    });
   }
 }
 
@@ -113,9 +132,10 @@ Future<void> _setupTrialWatch() async {
     }
   }
 
-  @override
+   @override
   void dispose() {
     _trialTimer?.cancel();
+    _authSubscription?.cancel();
     super.dispose();
   }
 

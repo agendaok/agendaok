@@ -178,13 +178,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const SizedBox(height: 12),
 
-                    // LOGO
+                                        // LOGO
                     Center(
                       child: Image.asset(
-                        'assets/logo.webp',
+                        isDark
+                            ? 'assets/logodark.webp'
+                            : 'assets/logo.webp',
                         width: 210,
                         height: 105,
                         fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
 
