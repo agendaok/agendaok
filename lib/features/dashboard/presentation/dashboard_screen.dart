@@ -555,7 +555,7 @@ class _DashboardHeader extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                width: 86,
+                width: 126,
                 child: Center(
                   child: isTrial
                       ? _TrialTimerButton(
@@ -1026,40 +1026,15 @@ class _BottomBar extends StatelessWidget {
           const SizedBox(height: 11),
 
           Text(
-            'DESARROLLADO POR',
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 1.5,
-              color: mutedColor,
-            ),
-          ),
-
-          const SizedBox(height: 3),
-
-          Text(
-            'JPLABS',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 2.2,
-              color: isDark
-                  ? Colors.white
-                  : AppColors.black,
-            ),
-          ),
-
-          const SizedBox(height: 3),
-
-          Text(
-            'AGENDA OK · 2026',
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 1,
-              color: mutedColor,
-            ),
-          ),
+  'Desarrollado por JPLABS',
+  textAlign: TextAlign.center,
+  style: TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    color: mutedColor,
+    letterSpacing: 0.2,
+  ),
+),
         ],
       ),
     );

@@ -163,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
         appBar: AppBar(
           leading: IconButton(
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () => context.go('/locked'),
+            onPressed: () => context.go('/dashboard'),
           ),
           title: const Text('Ingresar'),
         ),
