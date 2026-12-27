@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -13,6 +12,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/trial/trial_manager.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/appointment.dart';
+import '../../../data/models/appointment_status.dart';
 import '../../../data/repositories/repositories.dart';
 import '../../../shared/widgets/appointment_card.dart';
 import 'widgets/drawer_menu.dart';
@@ -28,7 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
   AppUser? _user;
-  late Future<List<Appointment>> _todayFuture;
+  late Future<List<Appointment>> _recentFuture;
 
   Timer? _trialTimer;
   Duration _trialLeft = Duration.zero;
@@ -37,46 +37,68 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hasAppointments = false;
 
   @override
-  void initState() {
-    super.initState();
+void initState() {
+  super.initState();
 
-    _isTrial = !_hasFirebaseSession();
+  _isTrial = !_hasFirebaseSession();
 
-    _loadUser();
-    _todayFuture = _loadToday();
-    _setupTrialWatch();
+  _loadUser();
+  _recentFuture = _loadRecentAppointments();
+  _setupTrialWatch();
+}
+
+bool _hasFirebaseSession() {
+  try {
+    if (Firebase.apps.isEmpty) return false;
+    return FirebaseAuth.instance.currentUser != null;
+  } catch (_) {
+    return false;
   }
+}
 
-  bool _hasFirebaseSession() {
-    try {
-      if (Firebase.apps.isEmpty) return false;
-      return FirebaseAuth.instance.currentUser != null;
-    } catch (_) {
-      return false;
-    }
+@override
+void didChangeDependencies() {
+  super.didChangeDependencies();
+  _refreshTrialState();
+}
+
+void _refreshTrialState() {
+  if (!_hasFirebaseSession()) return;
+
+  _trialTimer?.cancel();
+
+  if (_isTrial && mounted) {
+    setState(() {
+      _isTrial = false;
+      _trialLeft = Duration.zero;
+    });
   }
+}
 
-  Future<void> _setupTrialWatch() async {
-    if (_hasFirebaseSession()) {
-      if (mounted) {
-        setState(() => _isTrial = false);
-      }
-      return;
-    }
-
+Future<void> _setupTrialWatch() async {
+  if (_hasFirebaseSession()) {
     if (mounted) {
-      setState(() => _isTrial = true);
+      setState(() {
+        _isTrial = false;
+        _trialLeft = Duration.zero;
+      });
     }
-
-    await _tickTrial();
-
-    if (!mounted) return;
-
-    _trialTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _tickTrial(),
-    );
+    return;
   }
+
+  if (mounted) {
+    setState(() => _isTrial = true);
+  }
+
+  await _tickTrial();
+
+  if (!mounted || _hasFirebaseSession()) return;
+
+  _trialTimer = Timer.periodic(
+    const Duration(seconds: 1),
+    (_) => _tickTrial(),
+  );
+}
 
   Future<void> _tickTrial() async {
     final left = await TrialManager.remaining();
@@ -105,23 +127,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() => _user = u);
   }
 
-  Future<List<Appointment>> _loadToday() async {
-    final list = await Repositories.appointment().getByDate(DateTime.now());
+  Future<List<Appointment>> _loadRecentAppointments() async {
+  final all = await Repositories.appointment().getAll();
 
-    if (mounted) {
-      setState(() => _hasAppointments = list.isNotEmpty);
-    }
+  final recent = all
+      .where((a) =>
+          a.status == AppointmentStatus.pending ||
+          a.status == AppointmentStatus.confirmed)
+      .toList()
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-    return list;
+  final visible = recent.take(10).toList();
+
+  if (mounted) {
+    setState(() => _hasAppointments = visible.isNotEmpty);
   }
+
+  return visible;
+}
 
   Future<void> _refresh() async {
-    final f = _loadToday();
+  final f = _loadRecentAppointments();
 
-    setState(() => _todayFuture = f);
+  setState(() => _recentFuture = f);
 
-    await f;
-  }
+  await f;
+}
 
   Future<void> _openNewAppointment() async {
     await context.push('/new-appointment');
@@ -233,15 +264,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _showTrialDialog() async {
     final left = _trialLeft;
 
-    final mm = left.inMinutes
-        .clamp(0, 99)
-        .toString()
-        .padLeft(2, '0');
+    final hh = left.inHours
+    .toString()
+    .padLeft(2, '0');
 
-    final ss = (left.inSeconds % 60)
-        .clamp(0, 59)
-        .toString()
-        .padLeft(2, '0');
+final mm = (left.inMinutes % 60)
+    .toString()
+    .padLeft(2, '0');
+
+final ss = (left.inSeconds % 60)
+    .toString()
+    .padLeft(2, '0');
 
     final result = await showDialog<String>(
       context: context,
@@ -252,7 +285,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Te quedan $mm:$ss de prueba.\n¿Te gusta AGENDA OK? Compralo y desbloqueá todo.',
+              'Te quedan $hh:$mm:$ss de prueba.\n¿Te gusta AGENDA OK? Compralo y desbloqueá todo.',
             ),
             const SizedBox(height: 16),
             OutlinedButton(
@@ -362,7 +395,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onRefresh: _refresh,
                 color: AppColors.accent,
                 child: FutureBuilder<List<Appointment>>(
-                  future: _todayFuture,
+                  future: _recentFuture,
                   builder: (context, snap) {
                     if (snap.connectionState == ConnectionState.waiting) {
                       return const Center(
@@ -382,11 +415,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       );
                     }
 
-                    final list = snap.data ?? const <Appointment>[];
-
-                    final visible = list.length > 10
-                        ? list.sublist(list.length - 10)
-                        : list;
+                    final visible = snap.data ?? const <Appointment>[];
 
                     if (visible.isEmpty) {
                       return _EmptyToday(
@@ -552,6 +581,7 @@ class _DashboardHeader extends StatelessWidget {
 // BOTÓN DEL CRONÓMETRO DE PRUEBA
 // ------------------------------------------------------------
 
+
 class _TrialTimerButton extends StatelessWidget {
   final Duration remaining;
   final VoidCallback onTap;
@@ -563,20 +593,31 @@ class _TrialTimerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const totalSeconds = 6 * 60 * 60;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final totalSeconds = 6 * 60 * 60;
     final fraction = (remaining.inSeconds / totalSeconds)
         .clamp(0.0, 1.0);
 
-    Color color;
+    Color accentColor;
 
     if (remaining.inMinutes < 1) {
-      color = AppColors.danger;
+      accentColor = AppColors.danger;
     } else if (remaining.inMinutes < 5) {
-      color = AppColors.warning;
+      accentColor = AppColors.warning;
     } else {
-      color = AppColors.success;
+      accentColor = isDark
+          ? const Color(0xFFA7B6CC)
+          : AppColors.accent;
     }
+
+    final hours = remaining.inHours.toString().padLeft(2, '0');
+    final minutes = (remaining.inMinutes % 60)
+        .toString()
+        .padLeft(2, '0');
+    final seconds = (remaining.inSeconds % 60)
+        .toString()
+        .padLeft(2, '0');
 
     return Tooltip(
       message: 'Tiempo de prueba restante',
@@ -585,28 +626,41 @@ class _TrialTimerButton extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(30),
-          child: SizedBox(
-            width: 46,
-            height: 46,
-            child: Stack(
-              alignment: Alignment.center,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 9,
+            ),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF252A34)
+                  : AppColors.accent.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(
+                color: accentColor.withValues(alpha: 0.18),
+                width: 0.8,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 37,
-                  height: 37,
-                  child: CircularProgressIndicator(
-                    value: fraction,
-                    strokeWidth: 2.6,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor:
-                        Colors.white.withValues(alpha: 0.15),
-                    color: color,
-                  ),
-                ),
                 Icon(
-                  Icons.timer_outlined,
-                  size: 19,
-                  color: color,
+                  Icons.access_time_rounded,
+                  size: 15,
+                  color: accentColor,
+                ),
+                const SizedBox(width: 7),
+                Text(
+                  '$hours:$minutes:$seconds',
+                  style: TextStyle(
+                    color: isDark ? Colors.white : AppColors.black,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [
+                      FontFeature.tabularFigures(),
+                    ],
+                    letterSpacing: 0.3,
+                  ),
                 ),
               ],
             ),
@@ -806,7 +860,7 @@ class _EmptyToday extends StatelessWidget {
                       ),
                       const SizedBox(height: 22),
                       Text(
-                        'Sin agendamientos para hoy',
+                        'Sin agendamientos recientes',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontSize: 17,
@@ -906,6 +960,7 @@ class _ErrorToday extends StatelessWidget {
 // PIE DE PANTALLA
 // ------------------------------------------------------------
 
+
 class _BottomBar extends StatelessWidget {
   final VoidCallback onSupport;
   final VoidCallback onFaq;
@@ -920,6 +975,10 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    final mutedColor = theme.textTheme.bodySmall?.color
+        ?.withValues(alpha: 0.65);
 
     return Container(
       decoration: BoxDecoration(
@@ -932,89 +991,167 @@ class _BottomBar extends StatelessWidget {
         ),
       ),
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 10,
-        bottom: MediaQuery.of(context).padding.bottom + 8,
+        left: 18,
+        right: 18,
+        top: 12,
+        bottom: MediaQuery.of(context).padding.bottom + 10,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onSupport,
-              borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.support_agent_rounded,
-                      size: 16,
-                      color: AppColors.accent,
-                    ),
-                    SizedBox(width: 7),
-                    Text(
-                      'Soporte técnico',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _FooterAction(
+            icon: Icons.support_agent_rounded,
+            title: 'Soporte técnico',
+            subtitle: 'Estamos para ayudarte',
+            onTap: onSupport,
           ),
-          const SizedBox(height: 2),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onFaq,
-              borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 5,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.help_outline_rounded,
-                      size: 16,
-                      color: AppColors.accent,
-                    ),
-                    SizedBox(width: 7),
-                    Text(
-                      'Preguntas frecuentes',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+
+          const SizedBox(height: 7),
+
+          _FooterAction(
+            icon: Icons.help_outline_rounded,
+            title: 'Preguntas frecuentes',
+            subtitle: 'Respuestas y ayuda rápida',
+            onTap: onFaq,
           ),
-          const SizedBox(height: 3),
+
+          const SizedBox(height: 12),
+
+          Divider(
+            height: 1,
+            thickness: 0.7,
+            color: borderColor,
+          ),
+
+          const SizedBox(height: 11),
+
           Text(
-            AppConstants.developerFooter,
-            style: theme.textTheme.labelSmall?.copyWith(
+            'DESARROLLADO POR',
+            style: TextStyle(
               fontSize: 9,
-              letterSpacing: 1.1,
               fontWeight: FontWeight.w600,
+              letterSpacing: 1.5,
+              color: mutedColor,
+            ),
+          ),
+
+          const SizedBox(height: 3),
+
+          Text(
+            'JPLABS',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 2.2,
+              color: isDark
+                  ? Colors.white
+                  : AppColors.black,
+            ),
+          ),
+
+          const SizedBox(height: 3),
+
+          Text(
+            'AGENDA OK · 2026',
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w500,
+              letterSpacing: 1,
+              color: mutedColor,
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// ELEMENTO DEL FOOTER
+// ------------------------------------------------------------
+
+class _FooterAction extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _FooterAction({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(13),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 9,
+            vertical: 8,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 39,
+                height: 39,
+                decoration: BoxDecoration(
+                  color: AppColors.accent.withValues(
+                    alpha: isDark ? 0.15 : 0.08,
+                  ),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: AppColors.accent,
+                ),
+              ),
+
+              const SizedBox(width: 12),
+
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 10.5,
+                        color: theme.textTheme.bodySmall?.color
+                            ?.withValues(alpha: 0.65),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: theme.iconTheme.color?.withValues(
+                  alpha: 0.45,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

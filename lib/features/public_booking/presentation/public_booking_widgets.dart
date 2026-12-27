@@ -26,15 +26,6 @@ class BusinessHeader extends StatelessWidget {
         ? 'Negocio'
         : business.businessName;
 
-    final initials = name.trim().isEmpty
-        ? '·'
-        : name
-            .trim()
-            .split(RegExp(r'\s+'))
-            .take(2)
-            .map((s) => s.isEmpty ? '' : s[0].toUpperCase())
-            .join();
-
     final surface = isDark
         ? const Color(0xFF191D22)
         : Colors.white;
@@ -52,25 +43,6 @@ class BusinessHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: _bookingAccent.withValues(alpha: 0.11),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              initials,
-              style: const TextStyle(
-                color: _bookingAccent,
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

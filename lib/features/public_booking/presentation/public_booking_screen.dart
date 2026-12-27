@@ -873,7 +873,8 @@ Future<void> _submit() async {
     final vocab = business?.rubro.vocab;
 
     return Scaffold(
-      backgroundColor: _background,
+  resizeToAvoidBottomInset: true,
+  backgroundColor: _background,
       body: SafeArea(
         child: _loading
             ? const Center(

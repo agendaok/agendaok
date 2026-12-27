@@ -52,15 +52,6 @@ class DrawerMenu extends StatelessWidget {
     }
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'AO';
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts[0].substring(0, 1) +
-            parts[1].substring(0, 1))
-        .toUpperCase();
-  }
-
   Future<void> _showPublicLink(BuildContext context) async {
     final uid = user.uid;
     if (uid.isEmpty || uid == 'local') {
@@ -172,58 +163,30 @@ class DrawerMenu extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            // ENCABEZADO DEL NEGOCIO
+            // ENCABEZADO DEL NEGOCIO: SIN INICIAL NI AVATAR
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: AppColors.accentSoft(isDark),
-                      borderRadius: BorderRadius.circular(17),
-                      border: Border.all(
-                        color: AppColors.accent.withValues(alpha: 0.18),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      _initials(name),
-                      style: const TextStyle(
-                        color: AppColors.accent,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
-                      ),
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          user.rubro.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                  const SizedBox(height: 5),
+                  Text(
+                    user.rubro.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12,
                     ),
                   ),
                 ],
