@@ -1,4 +1,3 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -16,6 +15,8 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  static const _trialBusinessName = 'Negocio de prueba';
+
   int _step = 0;
   Rubro? _selected;
 
@@ -39,10 +40,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
+  bool get _isLoggedIn {
+    try {
+      if (Firebase.apps.isEmpty) return false;
+      return FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _initStep() async {
     final user = await Repositories.user().get();
 
     if (!mounted) return;
+
+    // En trial (no logueado), el onboarding tiene 1 solo paso: elegir rubro.
+    // Si ya tiene rubro elegido, no debería estar acá → forzar dashboard.
+    if (!_isLoggedIn && user != null && user.rubroSet) {
+      if (user.businessName.isEmpty) {
+        await Repositories.user().save(
+          user.copyWith(businessName: _trialBusinessName),
+        );
+      }
+      if (mounted) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) context.go('/dashboard');
+        });
+      }
+      return;
+    }
 
     setState(() {
       if (user != null && user.rubroSet) {
@@ -73,6 +99,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     final existing = await Repositories.user().get();
 
+    // ─── Modo trial (no logueado): 1 solo paso ───
+    // Guarda nombre de prueba y va directo al dashboard.
+    if (!_isLoggedIn) {
+      final AppUser user;
+
+      if (existing != null) {
+        user = existing.copyWith(
+          rubro: _selected,
+          rubroSet: true,
+          businessName: _trialBusinessName,
+        );
+      } else {
+        user = AppUser(
+          uid: _currentUid() ?? 'local',
+          username: '',
+          rubro: _selected!,
+          rubroSet: true,
+          businessName: _trialBusinessName,
+        );
+      }
+
+      await Repositories.user().save(user);
+
+      if (!mounted) return;
+      context.go('/dashboard');
+      return;
+    }
+
+    // ─── Modo logueado: 2 pasos ───
     final AppUser user;
 
     if (existing != null) {
@@ -168,6 +223,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _progressHeader(bool isDark) {
+    final total = _isLoggedIn ? 2 : 1;
+    final current = _step + 1;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -194,7 +252,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const Spacer(),
             Text(
-              '0${_step + 1} / 02',
+              '0$current / 0$total',
               style: const TextStyle(
                 color: AppColors.gray,
                 fontSize: 11,
@@ -216,20 +274,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 7),
-            Expanded(
-              child: Container(
-                height: 4,
-                decoration: BoxDecoration(
-                  color: _step == 1
-                      ? AppColors.accent
-                      : (isDark
-                          ? AppColors.grayDark
-                          : AppColors.grayLight),
-                  borderRadius: BorderRadius.circular(10),
+            if (total > 1) ...[
+              const SizedBox(width: 7),
+              Expanded(
+                child: Container(
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: _step == 1
+                        ? AppColors.accent
+                        : (isDark
+                            ? AppColors.grayDark
+                            : AppColors.grayLight),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ],
@@ -262,9 +322,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             height: 1.15,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.8,
-            color: isDark
-                ? Colors.white
-                : const Color(0xFF202329),
+            color: isDark ? Colors.white : const Color(0xFF202329),
           ),
         ),
         const SizedBox(height: 9),
@@ -354,8 +412,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final cols =
-                        constraints.maxWidth >= 640 ? 3 : 2;
+                    final cols = constraints.maxWidth >= 640 ? 3 : 2;
 
                     return GridView.builder(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -389,9 +446,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
               _primaryButton(
                 text: 'Continuar',
-                onPressed: _selected == null || _saving
-                    ? null
-                    : _nextFromRubro,
+                onPressed:
+                    _selected == null || _saving ? null : _nextFromRubro,
               ),
             ],
           ),
@@ -406,9 +462,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Container(
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(17),
         border: Border.all(
           color: isDark
@@ -481,8 +535,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       return parts.first.substring(0, 1).toUpperCase();
     }
 
-    return (parts[0].substring(0, 1) +
-            parts[1].substring(0, 1))
+    return (parts[0].substring(0, 1) + parts[1].substring(0, 1))
         .toUpperCase();
   }
 
@@ -627,8 +680,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
                   if (t.isEmpty) return null;
 
-                  final clean =
-                      t.replaceAll(RegExp(r'[^\d]'), '');
+                  final clean = t.replaceAll(RegExp(r'[^\d]'), '');
 
                   if (clean.length < 8) {
                     return 'Parece incompleto';
@@ -666,8 +718,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark =
-        Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (_loading) {
       return Scaffold(
@@ -693,9 +744,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         body: SafeArea(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 250),
-            child: _step == 0
-                ? _buildRubroStep()
-                : _buildBusinessStep(),
+            child: _step == 0 ? _buildRubroStep() : _buildBusinessStep(),
           ),
         ),
       ),
@@ -725,9 +774,7 @@ class _RubroCard extends StatelessWidget {
 
     final background = selected
         ? AppColors.accentSoft(isDark)
-        : (isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface);
+        : (isDark ? AppColors.darkSurface : AppColors.lightSurface);
 
     final border = selected
         ? AppColors.accent
@@ -775,9 +822,7 @@ class _RubroCard extends StatelessWidget {
                     child: Icon(
                       icon,
                       size: 20,
-                      color: selected
-                          ? AppColors.accent
-                          : AppColors.gray,
+                      color: selected ? AppColors.accent : AppColors.gray,
                     ),
                   ),
                   const Spacer(),
@@ -802,17 +847,14 @@ class _RubroCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: isDark
-                              ? Colors.white24
-                              : Colors.black12,
+                          color:
+                              isDark ? Colors.white24 : Colors.black12,
                         ),
                       ),
                     ),
                 ],
               ),
-
               const Spacer(),
-
               Text(
                 label,
                 maxLines: 2,
@@ -826,9 +868,7 @@ class _RubroCard extends StatelessWidget {
                       : theme.colorScheme.onSurface,
                 ),
               ),
-
               const SizedBox(height: 5),
-
               Text(
                 description,
                 maxLines: 2,

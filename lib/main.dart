@@ -1,10 +1,8 @@
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter_web_plugins/url_strategy.dart';
-
 import 'app.dart';
 import 'core/theme/theme_controller.dart';
 import 'core/trial/trial_manager.dart';
@@ -13,27 +11,26 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Configuración de rutas limpias para Flutter Web.
-  if (kIsWeb) {
-    usePathUrlStrategy();
-  }
-
   bool firebaseOk = false;
-
   try {
-    await Firebase.initializeApp(
-      options: WebFirebaseOptions.forPlatform,
-    );
+    await Firebase.initializeApp(options: WebFirebaseOptions.forPlatform);
     firebaseOk = true;
   } catch (e) {
     debugPrint('Firebase no inicializado: $e');
   }
 
-  bool hasSession = false;
+  // Persistencia offline para web (en Android ya viene activa por default).
+  if (firebaseOk && kIsWeb) {
+    try {
+      await FirebaseFirestore.instance.enablePersistence();
+    } catch (e) {
+      debugPrint('Persistencia Firestore no disponible: $e');
+    }
+  }
 
+  bool hasSession = false;
   try {
-    if (firebaseOk &&
-        FirebaseAuth.instance.currentUser != null) {
+    if (firebaseOk && FirebaseAuth.instance.currentUser != null) {
       hasSession = true;
     }
   } catch (_) {

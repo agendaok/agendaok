@@ -33,43 +33,24 @@ class _AppointmentDetailScreenState
     _loadUser();
   }
 
-  
-Future<void> _loadUser() async {
-  try {
-    final u = await Repositories.user().get();
-    if (!mounted) return;
-    setState(() => _user = u);
-  } catch (_) {
-    // El detalle del turno puede mostrarse sin los datos del usuario.
+  Future<void> _loadUser() async {
+    try {
+      final u = await Repositories.user().get();
+      if (!mounted) return;
+      setState(() => _user = u);
+    } catch (_) {}
   }
-}
 
-
-  ({Color color, Color bg}) _palette(
-    AppointmentStatus s,
-    bool isDark,
-  ) {
+  ({Color color, Color bg}) _palette(AppointmentStatus s, bool isDark) {
     switch (s) {
       case AppointmentStatus.pending:
-        return (
-          color: AppColors.warning,
-          bg: AppColors.warningSoft(isDark),
-        );
+        return (color: AppColors.warning, bg: AppColors.warningSoft(isDark));
       case AppointmentStatus.confirmed:
-        return (
-          color: AppColors.success,
-          bg: AppColors.greenSoft(isDark),
-        );
+        return (color: AppColors.success, bg: AppColors.greenSoft(isDark));
       case AppointmentStatus.cancelled:
-        return (
-          color: AppColors.danger,
-          bg: AppColors.dangerSoft(isDark),
-        );
+        return (color: AppColors.danger, bg: AppColors.dangerSoft(isDark));
       case AppointmentStatus.done:
-        return (
-          color: AppColors.gray,
-          bg: AppColors.graySoft(isDark),
-        );
+        return (color: AppColors.gray, bg: AppColors.graySoft(isDark));
     }
   }
 
@@ -121,142 +102,118 @@ Future<void> _loadUser() async {
     final a = _appointment;
     if (a == null || _busy) return;
 
-    await context.push(
-      '/new-appointment',
-      extra: a,
-    );
-
-    // Recargar el turno al regresar del formulario.
+    await context.push('/new-appointment', extra: a);
     if (!mounted) return;
 
-    final updatedAppointments =
-        await Repositories.appointment().getAll();
-
+    final updated =
+        await Repositories.appointment().getById(a.id);
     if (!mounted) return;
-
-    final updated = updatedAppointments
-        .where((item) => item.id == a.id)
-        .firstOrNull;
 
     if (updated != null) {
       setState(() => _appointment = updated);
+    } else {
+      // Fue eliminada mientras editábamos
+      context.pop();
     }
   }
 
-  
-Future<void> _changeStatus(AppointmentStatus newStatus) async {
-  final a = _appointment;
-  if (a == null || _busy) return;
+  Future<void> _changeStatus(AppointmentStatus newStatus) async {
+    final a = _appointment;
+    if (a == null || _busy) return;
 
-  final labels = {
-    AppointmentStatus.confirmed: 'Confirmar turno',
-    AppointmentStatus.cancelled: 'Cancelar turno',
-    AppointmentStatus.done: 'Marcar como realizado',
-  };
+    final labels = {
+      AppointmentStatus.confirmed: 'Confirmar turno',
+      AppointmentStatus.cancelled: 'Cancelar turno',
+      AppointmentStatus.done: 'Marcar como realizado',
+    };
+    final messages = {
+      AppointmentStatus.confirmed:
+          '¿Confirmar el turno y avisar al cliente por WhatsApp?',
+      AppointmentStatus.cancelled:
+          '¿Cancelar el turno y avisar al cliente por WhatsApp?',
+      AppointmentStatus.done:
+          '¿Marcar como realizado? No se avisará al cliente.',
+    };
 
-  final messages = {
-    AppointmentStatus.confirmed:
-        '¿Confirmar el turno y avisar al cliente por WhatsApp?',
-    AppointmentStatus.cancelled:
-        '¿Cancelar el turno y avisar al cliente por WhatsApp?',
-    AppointmentStatus.done:
-        '¿Marcar como realizado? No se avisará al cliente.',
-  };
-
-  final ok = await _confirmDialog(
-    title: labels[newStatus] ?? 'Cambiar estado',
-    message: messages[newStatus] ?? '',
-    confirmLabel: 'Sí, continuar',
-    confirmColor: newStatus == AppointmentStatus.cancelled
-        ? AppColors.danger
-        : (newStatus == AppointmentStatus.confirmed
-            ? AppColors.success
-            : AppColors.accent),
-  );
-
-  if (!ok || !mounted) return;
-
-  setState(() => _busy = true);
-
-  try {
-    await Repositories.appointment().updateStatus(a.id, newStatus);
-
-    final updated = a.copyWith(status: newStatus);
-
-    if (!mounted) return;
-
-    setState(() {
-      _appointment = updated;
-      _busy = false;
-    });
-  } catch (e) {
-    if (!mounted) return;
-
-    setState(() => _busy = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('No se pudo actualizar el turno: $e'),
-      ),
-    );
-    return;
-  }
-
-  if (newStatus == AppointmentStatus.done) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Turno marcado como realizado'),
-      ),
-    );
-    return;
-  }
-
-  if (a.clientPhone.trim().isEmpty) return;
-
-  final businessName = _user?.businessName.isNotEmpty == true
-      ? _user!.businessName
-      : 'AGENDA OK';
-
-  final message = MessageTemplates.forStatus(
-    status: newStatus,
-    clientName: a.clientName,
-    businessName: businessName,
-    dateFormatted: _fmtDate(a.date),
-    timeFormatted: a.slot.formatted,
-    serviceName: a.serviceName,
-  );
-
-  try {
-    final opened = await WhatsAppLauncher.open(
-      phone: a.clientPhone,
-      message: message,
+    final ok = await _confirmDialog(
+      title: labels[newStatus] ?? 'Cambiar estado',
+      message: messages[newStatus] ?? '',
+      confirmLabel: 'Sí, continuar',
+      confirmColor: newStatus == AppointmentStatus.cancelled
+          ? AppColors.danger
+          : (newStatus == AppointmentStatus.confirmed
+              ? AppColors.success
+              : AppColors.accent),
     );
 
-    if (!mounted) return;
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
 
-    if (!opened) {
+    try {
+      await Repositories.appointment().updateStatus(a.id, newStatus);
+      final updated = a.copyWith(status: newStatus);
+      if (!mounted) return;
+      setState(() {
+        _appointment = updated;
+        _busy = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo actualizar el turno: $e')),
+      );
+      return;
+    }
+
+    if (newStatus == AppointmentStatus.done) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Turno marcado como realizado')),
+      );
+      return;
+    }
+
+    if (a.clientPhone.trim().isEmpty) return;
+
+    final businessName = _user?.businessName.isNotEmpty == true
+        ? _user!.businessName
+        : 'AGENDA OK';
+    final message = MessageTemplates.forStatus(
+      status: newStatus,
+      clientName: a.clientName,
+      businessName: businessName,
+      dateFormatted: _fmtDate(a.date),
+      timeFormatted: a.slot.formatted,
+      serviceName: a.serviceName,
+    );
+
+    try {
+      final opened = await WhatsAppLauncher.open(
+        phone: a.clientPhone,
+        message: message,
+      );
+      if (!mounted) return;
+      if (!opened) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'El turno se actualizó, pero no se pudo abrir WhatsApp. '
+              'Revisá el número.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'El turno se actualizó, pero no se pudo abrir WhatsApp. '
-            'Revisá el número.',
+            'El turno se actualizó, pero ocurrió un error al abrir WhatsApp.',
           ),
         ),
       );
     }
-  } catch (_) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'El turno se actualizó, pero ocurrió un error al abrir WhatsApp.',
-        ),
-      ),
-    );
   }
-}
-
 
   Future<void> _delete() async {
     final a = _appointment;
@@ -268,25 +225,19 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
       confirmLabel: 'Eliminar',
       confirmColor: AppColors.danger,
     );
-
     if (!ok) return;
 
     setState(() => _busy = true);
 
     try {
       await Repositories.appointment().delete(a.id);
-
       if (!mounted) return;
       context.pop();
     } catch (e) {
       if (!mounted) return;
-
       setState(() => _busy = false);
-
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('No se pudo eliminar el turno: $e'),
-        ),
+        SnackBar(content: Text('No se pudo eliminar el turno: $e')),
       );
     }
   }
@@ -308,28 +259,25 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
           title: const Text('Turno'),
         ),
         body: const Center(
-          child: Text(
-            'No se encontró el turno.',
-            style: TextStyle(color: AppColors.gray),
-          ),
+          child: Text('No se encontró el turno.',
+              style: TextStyle(color: AppColors.gray)),
         ),
       );
     }
 
     final p = _palette(a.status, isDark);
-
     final canConfirm = a.status == AppointmentStatus.pending;
-    final canCancel = a.status == AppointmentStatus.pending ||
-        a.status == AppointmentStatus.confirmed;
+    final canCancel =
+        a.status == AppointmentStatus.pending ||
+            a.status == AppointmentStatus.confirmed;
     final canDone = a.status == AppointmentStatus.confirmed;
-    final canEdit = a.status == AppointmentStatus.pending ||
-        a.status == AppointmentStatus.confirmed;
+    final canEdit =
+        a.status == AppointmentStatus.pending ||
+            a.status == AppointmentStatus.confirmed;
 
     final hasServiceSection =
         a.serviceName.isNotEmpty || a.price > 0;
-
-    final hasExtras =
-        (a.visitType?.isNotEmpty == true) ||
+    final hasExtras = (a.visitType?.isNotEmpty == true) ||
         (a.petName?.isNotEmpty == true) ||
         (a.petAlerts?.isNotEmpty == true) ||
         (a.partySize != null) ||
@@ -341,7 +289,7 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => context.pop(),
         ),
-                title: const Text('Detalle del turno'),
+        title: const Text('Detalle del turno'),
       ),
       body: SafeArea(
         child: Center(
@@ -359,16 +307,12 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                       statusColor: p.color,
                       statusBackground: p.bg,
                     ),
-
                     const SizedBox(height: 28),
-
                     const _SectionTitle(
                       title: 'CLIENTE',
                       icon: Icons.person_outline_rounded,
                     ),
-
                     const SizedBox(height: 12),
-
                     _InfoCard(
                       children: [
                         _InfoRow(
@@ -388,7 +332,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                         ),
                       ],
                     ),
-
                     if (hasServiceSection) ...[
                       const SizedBox(height: 26),
                       _SectionTitle(
@@ -417,7 +360,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                         ],
                       ),
                     ],
-
                     if (hasExtras) ...[
                       const SizedBox(height: 26),
                       const _SectionTitle(
@@ -462,9 +404,7 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                         ],
                       ),
                     ],
-
                     const SizedBox(height: 30),
-
                     if (canEdit) ...[
                       SizedBox(
                         height: 50,
@@ -475,9 +415,8 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.accent,
                             side: BorderSide(
-                              color: AppColors.accent.withValues(
-                                alpha: 0.45,
-                              ),
+                              color: AppColors.accent
+                                  .withValues(alpha: 0.45),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -487,7 +426,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                       ),
                       const SizedBox(height: 12),
                     ],
-
                     if (canConfirm) ...[
                       SizedBox(
                         height: 50,
@@ -495,12 +433,10 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                    AppointmentStatus.confirmed,
-                                  ),
+                                  AppointmentStatus.confirmed),
                           icon: const Icon(
-                            Icons.check_circle_outline_rounded,
-                            size: 20,
-                          ),
+                              Icons.check_circle_outline_rounded,
+                              size: 20),
                           label: const Text('Confirmar turno'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.accent,
@@ -513,7 +449,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                       ),
                       const SizedBox(height: 12),
                     ],
-
                     if (canDone) ...[
                       SizedBox(
                         height: 50,
@@ -521,12 +456,9 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                    AppointmentStatus.done,
-                                  ),
-                          icon: const Icon(
-                            Icons.done_all_rounded,
-                            size: 20,
-                          ),
+                                  AppointmentStatus.done),
+                          icon: const Icon(Icons.done_all_rounded,
+                              size: 20),
                           label: const Text('Marcar como realizado'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.success,
@@ -539,7 +471,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                       ),
                       const SizedBox(height: 12),
                     ],
-
                     if (canCancel)
                       SizedBox(
                         height: 48,
@@ -547,19 +478,15 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                    AppointmentStatus.cancelled,
-                                  ),
-                          icon: const Icon(
-                            Icons.cancel_outlined,
-                            size: 19,
-                          ),
+                                  AppointmentStatus.cancelled),
+                          icon: const Icon(Icons.cancel_outlined,
+                              size: 19),
                           label: const Text('Cancelar turno'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.danger,
                             side: BorderSide(
-                              color: AppColors.danger.withValues(
-                                alpha: 0.45,
-                              ),
+                              color: AppColors.danger
+                                  .withValues(alpha: 0.45),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -569,17 +496,13 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
                       ),
                   ],
                 ),
-
                 if (_busy)
                   Positioned.fill(
                     child: Container(
-                      color: theme.colorScheme.surface.withValues(
-                        alpha: 0.45,
-                      ),
+                      color: theme.colorScheme.surface
+                          .withValues(alpha: 0.45),
                       child: const Center(
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                        ),
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     ),
                   ),
@@ -591,8 +514,6 @@ Future<void> _changeStatus(AppointmentStatus newStatus) async {
     );
   }
 }
-
-// CABECERA DEL TURNO
 
 class _HeroCard extends StatelessWidget {
   final String date;
@@ -618,9 +539,7 @@ class _HeroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(color: theme.dividerColor),
       ),
@@ -629,25 +548,19 @@ class _HeroCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.calendar_today_outlined,
-                size: 15,
-                color: AppColors.accent,
-              ),
+              const Icon(Icons.calendar_today_outlined,
+                  size: 15, color: AppColors.accent),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   date,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: theme.textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w500),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 7,
-                ),
+                    horizontal: 11, vertical: 7),
                 decoration: BoxDecoration(
                   color: statusBackground,
                   borderRadius: BorderRadius.circular(8),
@@ -689,21 +602,15 @@ class _HeroCard extends StatelessWidget {
   }
 }
 
-// TÍTULOS DE SECCIÓN
-
 class _SectionTitle extends StatelessWidget {
   final String title;
   final IconData icon;
 
-  const _SectionTitle({
-    required this.title,
-    required this.icon,
-  });
+  const _SectionTitle({required this.title, required this.icon});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     return Row(
       children: [
         Icon(icon, size: 17, color: AppColors.accent),
@@ -721,27 +628,18 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-// TARJETA DE INFORMACIÓN
-
 class _InfoCard extends StatelessWidget {
   final List<Widget> children;
-
   const _InfoCard({required this.children});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 15,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
       decoration: BoxDecoration(
-        color: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: theme.dividerColor),
       ),
@@ -761,8 +659,6 @@ class _InfoDivider extends StatelessWidget {
   }
 }
 
-// FILA DE INFORMACIÓN
-
 class _InfoRow extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -781,7 +677,6 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
@@ -790,24 +685,15 @@ class _InfoRow extends StatelessWidget {
             : CrossAxisAlignment.center,
         children: [
           Padding(
-            padding: multiline
-                ? const EdgeInsets.only(top: 2)
-                : EdgeInsets.zero,
-            child: Icon(
-              icon,
-              size: 19,
-              color: AppColors.accent,
-            ),
+            padding:
+                multiline ? const EdgeInsets.only(top: 2) : EdgeInsets.zero,
+            child: Icon(icon, size: 19, color: AppColors.accent),
           ),
           const SizedBox(width: 13),
           SizedBox(
             width: 88,
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 11,
-              ),
-            ),
+            child: Text(label,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -815,9 +701,7 @@ class _InfoRow extends StatelessWidget {
               value,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontSize: 13,
-                fontWeight: emphasize
-                    ? FontWeight.w700
-                    : FontWeight.w600,
+                fontWeight: emphasize ? FontWeight.w700 : FontWeight.w600,
                 color: emphasize
                     ? AppColors.accent
                     : theme.colorScheme.onSurface,

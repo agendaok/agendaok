@@ -80,8 +80,16 @@ final GoRouter appRouter = GoRouter(
 
     final user = await Repositories.user().get();
 
-    final needsOnboarding =
-        user == null || !user.rubroSet || user.businessName.isEmpty;
+    // Sesión de Firebase Auth existe pero no hay documento en Firestore:
+    // sesión huérfana (doc borrado o cuenta incompleta). Cerramos sesión
+    // y mandamos al login para que vuelva a autenticarse correctamente.
+    if (user == null) {
+      await FirebaseAuth.instance.signOut();
+      await Repositories.user().clear();
+      return '/login';
+    }
+
+    final needsOnboarding = !user.rubroSet || user.businessName.isEmpty;
 
     if (needsOnboarding) {
       return loc == '/onboarding' ? null : '/onboarding';
@@ -109,10 +117,10 @@ final GoRouter appRouter = GoRouter(
       path: '/dashboard',
       builder: (_, __) => const DashboardScreen(),
     ),
-	GoRoute(
-  path: '/faq',
-  builder: (_, __) => const FaqScreen(),
-),
+    GoRoute(
+      path: '/faq',
+      builder: (_, __) => const FaqScreen(),
+    ),
     GoRoute(
       path: '/locked',
       builder: (_, __) => const LockedScreen(),
@@ -215,19 +223,19 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(
-  path: '/b/:uid/success',
-  builder: (_, state) {
-    final appointment = state.extra is Appointment
-        ? state.extra as Appointment
-        : null;
+      path: '/b/:uid/success',
+      builder: (_, state) {
+        final appointment = state.extra is Appointment
+            ? state.extra as Appointment
+            : null;
 
-    final uid = state.pathParameters['uid'] ?? '';
+        final uid = state.pathParameters['uid'] ?? '';
 
-    return BookingSuccessScreen(
-      appointment: appointment,
-      ownerUid: uid,
-    );
-  },
-),
+        return BookingSuccessScreen(
+          appointment: appointment,
+          ownerUid: uid,
+        );
+      },
+    ),
   ],
 );

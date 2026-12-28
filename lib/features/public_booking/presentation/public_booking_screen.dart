@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/constants/rubros.dart';
 import '../../../core/scheduling/slot_resolver.dart';
 import '../../../core/scheduling/time_slot.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/models/app_user.dart';
 import '../../../data/models/appointment.dart';
 import '../../../data/models/professional.dart';
+import '../../../data/repositories/firestore_appointment_lock_service.dart';
 import '../../../data/repositories/public_repository.dart';
 import 'public_booking_widgets.dart';
 
@@ -233,132 +235,103 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     );
   }
 
-  Future<String?> _pickProfessionalForSlot(
-    DateTime date,
-    TimeSlot slot,
-  ) async {
+  Future<void> _submit() async {
+    if (_submitting) return;
+
     final business = _business;
-    if (business == null) return null;
+    if (business == null) return;
 
-    final onDate = _appointmentsOn(date);
+    final vocab = business.rubro.vocab;
 
-    for (final pro in _professionals) {
-      final eff = _slotResolver.effectiveSlotsForProfessional(
-        business: business,
-        professional: pro,
-        dayOfWeek: date.weekday,
-      );
+    final name = _nameCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
+    final service = _serviceCtrl.text.trim();
 
-      if (!eff.contains(slot)) continue;
-
-      final busy = onDate.any(
-        (a) =>
-            a.status.blocksSlot &&
-            a.professionalId == pro.id &&
-            a.slot == slot,
-      );
-
-      if (!busy) return pro.id;
-    }
-
-    return null;
-  }
-
-  
-Future<void> _submit() async {
-  if (_submitting) return;
-
-  final business = _business;
-  if (business == null) return;
-
-  final vocab = business.rubro.vocab;
-
-  final name = _nameCtrl.text.trim();
-  final phone = _phoneCtrl.text.trim();
-  final service = _serviceCtrl.text.trim();
-
-  if (name.length < 2) {
-    _snack('Poné tu nombre');
-    return;
-  }
-
-  if (phone.replaceAll(RegExp(r'[^\d]'), '').length < 8) {
-    _snack('Poné un WhatsApp válido');
-    return;
-  }
-
-  if (vocab.serviceRequired && service.isEmpty) {
-    _snack('Completá ${vocab.serviceLabel.toLowerCase()}');
-    return;
-  }
-
-  if (vocab.showVisitType &&
-      (_visitType == null || _visitType!.isEmpty)) {
-    _snack('Elegí el tipo de agendamiento');
-    return;
-  }
-
-  if (_selectedSlot == null) {
-    _snack('Elegí un horario');
-    return;
-  }
-
-  String? professionalId;
-
-  if (_professionals.length == 1) {
-    professionalId = _professionals.first.id;
-  } else if (_professionals.length > 1 && !_sinPreferencia) {
-    professionalId = _selectedProfessional?.id;
-
-    if (professionalId == null) {
-      _snack('Elegí un profesional o seleccioná sin preferencia.');
+    if (name.length < 2) {
+      _snack('Poné tu nombre');
       return;
     }
-  } else {
-    // La asignación se realizará dentro del servicio de Firestore.
-    professionalId = null;
+
+    if (phone.replaceAll(RegExp(r'[^\d]'), '').length < 8) {
+      _snack('Poné un WhatsApp válido');
+      return;
+    }
+
+    if (vocab.serviceRequired && service.isEmpty) {
+      _snack('Completá ${vocab.serviceLabel.toLowerCase()}');
+      return;
+    }
+
+    if (vocab.showVisitType &&
+        (_visitType == null || _visitType!.isEmpty)) {
+      _snack('Elegí el tipo de agendamiento');
+      return;
+    }
+
+    if (_selectedSlot == null) {
+      _snack('Elegí un horario');
+      return;
+    }
+
+    String? professionalId;
+
+    if (_professionals.length == 1) {
+      professionalId = _professionals.first.id;
+    } else if (_professionals.length > 1 && !_sinPreferencia) {
+      professionalId = _selectedProfessional?.id;
+
+      if (professionalId == null) {
+        _snack('Elegí un profesional o seleccioná sin preferencia.');
+        return;
+      }
+    } else {
+      // La asignación se realizará dentro del servicio de Firestore.
+      professionalId = null;
+    }
+
+    final partySizeText = _partySizeCtrl.text.trim();
+    final partySize =
+        partySizeText.isEmpty ? null : int.tryParse(partySizeText);
+
+    final petNameText = _petNameCtrl.text.trim();
+
+    setState(() => _submitting = true);
+
+    try {
+      final created = await _repo.createPendingAppointment(
+        ownerUid: widget.ownerUid,
+        professionalId: professionalId,
+        clientName: name,
+        clientPhone: phone,
+        date: _selectedDate,
+        slot: _selectedSlot!,
+        serviceName: service,
+        petName: petNameText.isEmpty ? null : petNameText,
+        visitType: _visitType,
+        partySize: partySize,
+      );
+
+      if (!mounted) return;
+
+      context.pushReplacement(
+        '/b/${widget.ownerUid}/success',
+        extra: created,
+      );
+    } on SlotAlreadyBookedException {
+      if (!mounted) return;
+
+      setState(() => _submitting = false);
+
+      _snack('Ese horario acaba de ocuparse. Elegí otro.');
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() => _submitting = false);
+
+      _snack('No se pudo reservar. Intentá de nuevo.');
+    }
   }
 
-  final partySizeText = _partySizeCtrl.text.trim();
-  final partySize =
-      partySizeText.isEmpty ? null : int.tryParse(partySizeText);
-
-  final petNameText = _petNameCtrl.text.trim();
-
-  setState(() => _submitting = true);
-
-  try {
-    final created = await _repo.createPendingAppointment(
-      ownerUid: widget.ownerUid,
-      professionalId: professionalId,
-      clientName: name,
-      clientPhone: phone,
-      date: _selectedDate,
-      slot: _selectedSlot!,
-      serviceName: service,
-      petName: petNameText.isEmpty ? null : petNameText,
-      visitType: _visitType,
-      partySize: partySize,
-    );
-
-    if (!mounted) return;
-
-    context.pushReplacement(
-      '/b/${widget.ownerUid}/success',
-      extra: created,
-    );
-  } catch (e) {
-    if (!mounted) return;
-
-    setState(() => _submitting = false);
-
-    final message = e.toString().contains('SlotAlreadyBookedException')
-        ? 'Ese horario acaba de ocuparse. Elegí otro.'
-        : 'No se pudo reservar. Intentá de nuevo.';
-
-    _snack(message);
-  }
-}
   void _snack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(msg)),
@@ -589,7 +562,7 @@ Future<void> _submit() async {
     return const SizedBox.shrink();
   }
 
-  Widget _buildVisitType(dynamic vocab) {
+  Widget _buildVisitType(RubroVocab? vocab) {
     if (vocab?.showVisitType != true) {
       return const SizedBox.shrink();
     }
@@ -624,7 +597,7 @@ Future<void> _submit() async {
     );
   }
 
-  Widget _buildServiceSection(dynamic vocab) {
+  Widget _buildServiceSection(RubroVocab? vocab) {
     return _sectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -873,8 +846,8 @@ Future<void> _submit() async {
     final vocab = business?.rubro.vocab;
 
     return Scaffold(
-  resizeToAvoidBottomInset: true,
-  backgroundColor: _background,
+      resizeToAvoidBottomInset: true,
+      backgroundColor: _background,
       body: SafeArea(
         child: _loading
             ? const Center(
