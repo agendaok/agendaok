@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/currency.dart';
@@ -9,10 +8,16 @@ class AppointmentCard extends StatelessWidget {
   final Appointment appointment;
   final VoidCallback onTap;
 
+  /// Si es true, muestra la fecha (Hoy / Mañana / "3 ene") debajo de la hora.
+  /// Se usa en el Dashboard. En la Agenda no hace falta porque ya hay
+  /// headers de fecha agrupando las cards.
+  final bool showDate;
+
   const AppointmentCard({
     super.key,
     required this.appointment,
     required this.onTap,
+    this.showDate = false,
   });
 
   Color _statusColor() {
@@ -54,6 +59,28 @@ class AppointmentCard extends StatelessWidget {
     }
   }
 
+  bool _isToday(DateTime d) {
+    final now = DateTime.now();
+    return d.year == now.year && d.month == now.month && d.day == now.day;
+  }
+
+  String _compactDate(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(d.year, d.month, d.day);
+    final diff = target.difference(today).inDays;
+
+    if (diff == 0) return 'Hoy';
+    if (diff == 1) return 'Mañana';
+    if (diff == -1) return 'Ayer';
+
+    const meses = [
+      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+      'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+    ];
+    return '${d.day} ${meses[d.month - 1]}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -62,43 +89,36 @@ class AppointmentCard extends StatelessWidget {
     final statusColor = _statusColor();
     final statusBackground = _statusBackground(isDark);
 
-    final primaryText = isDark
-        ? Colors.white
-        : const Color(0xFF20252B);
+    final primaryText =
+        isDark ? Colors.white : const Color(0xFF20252B);
 
     final secondaryText = isDark
         ? Colors.white.withValues(alpha: 0.58)
         : const Color(0xFF858C95);
 
-    final borderColor = isDark
-        ? AppColors.darkBorder
-        : AppColors.lightBorder;
+    final borderColor =
+        isDark ? AppColors.darkBorder : AppColors.lightBorder;
 
     final subtitleParts = <String>[];
 
     if (appointment.serviceName.isNotEmpty) {
       subtitleParts.add(appointment.serviceName);
     }
-
     if (appointment.price > 0) {
       subtitleParts.add(Currency.format(appointment.price));
     }
-
     final subtitle = subtitleParts.join(' · ');
+
+    final isToday = _isToday(appointment.date);
 
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
-      color: isDark
-          ? AppColors.darkSurface
-          : AppColors.lightSurface,
+      color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(17),
-        side: BorderSide(
-          color: borderColor,
-          width: 0.8,
-        ),
+        side: BorderSide(color: borderColor, width: 0.8),
       ),
       child: InkWell(
         onTap: onTap,
@@ -109,7 +129,7 @@ class AppointmentCard extends StatelessWidget {
           ),
           child: Row(
             children: [
-              // HORA
+              // HORA + (fecha opcional)
               SizedBox(
                 width: 67,
                 child: Column(
@@ -127,14 +147,30 @@ class AppointmentCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Container(
-                      width: 23,
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
+                    if (showDate)
+                      Text(
+                        _compactDate(appointment.date),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isToday
+                              ? AppColors.accent
+                              : AppColors.gray,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                        ),
+                      )
+                    else
+                      Container(
+                        width: 23,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: AppColors.accent
+                              .withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -167,7 +203,6 @@ class AppointmentCard extends StatelessWidget {
                         letterSpacing: -0.25,
                       ),
                     ),
-
                     if (subtitle.isNotEmpty) ...[
                       const SizedBox(height: 5),
                       Text(

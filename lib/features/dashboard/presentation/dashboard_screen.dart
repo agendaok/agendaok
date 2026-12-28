@@ -434,9 +434,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               itemCount: _recentItems.length,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (_, i) => AppointmentCard(
-                appointment: _recentItems[i],
-                onTap: () => _openDetail(_recentItems[i]),
-              ),
+  appointment: _recentItems[i],
+  onTap: () => _openDetail(_recentItems[i]),
+  showDate: true,
+),
             ),
           ),
         );

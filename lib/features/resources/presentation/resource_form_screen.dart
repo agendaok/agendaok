@@ -100,7 +100,17 @@ class _ResourceFormScreenState extends State<ResourceFormScreen> {
           );
 
     await Repositories.professional().upsert(toSave);
-
+// Marcar professionalsEnabled = true si el negocio usa profesionales.
+try {
+  final user = _user ?? await Repositories.user().get();
+  if (user != null && !user.professionalsEnabled) {
+    await Repositories.user().save(
+      user.copyWith(professionalsEnabled: true),
+    );
+  }
+} catch (_) {
+  // No bloquea el guardado del profesional
+}
     if (!mounted) return;
 
     context.pop();

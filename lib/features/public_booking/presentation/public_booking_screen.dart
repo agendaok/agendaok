@@ -57,10 +57,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   @override
   void initState() {
     super.initState();
-
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
-
     _loadAll();
   }
 
@@ -75,28 +73,22 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   }
 
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
-
   Color get _background => _isDark ? _pageDark : _pageLight;
 
-  Color get _surface => _isDark
-      ? const Color(0xFF191D22)
-      : Colors.white;
+  Color get _surface =>
+      _isDark ? const Color(0xFF191D22) : Colors.white;
 
-  Color get _surfaceElevated => _isDark
-      ? const Color(0xFF222830)
-      : const Color(0xFFF9FAFB);
+  Color get _surfaceElevated =>
+      _isDark ? const Color(0xFF222830) : const Color(0xFFF9FAFB);
 
-  Color get _border => _isDark
-      ? Colors.white.withValues(alpha: 0.08)
-      : const Color(0xFFE8EBEF);
+  Color get _border =>
+      _isDark ? Colors.white.withValues(alpha: 0.08) : const Color(0xFFE8EBEF);
 
-  Color get _primaryText => _isDark
-      ? const Color(0xFFF1F3F5)
-      : const Color(0xFF20252B);
+  Color get _primaryText =>
+      _isDark ? const Color(0xFFF1F3F5) : const Color(0xFF20252B);
 
-  Color get _secondaryText => _isDark
-      ? const Color(0xFF9BA4AE)
-      : const Color(0xFF7D8792);
+  Color get _secondaryText =>
+      _isDark ? const Color(0xFF9BA4AE) : const Color(0xFF7D8792);
 
   Future<void> _loadAll() async {
     setState(() {
@@ -115,7 +107,10 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         return;
       }
 
-      final pros = await _repo.getActiveProfessionals(widget.ownerUid);
+      final pros = business.professionalsEnabled
+          ? await _repo.getActiveProfessionals(widget.ownerUid)
+          : <Professional>[];
+
       final appts = await _repo.getAllAppointments(widget.ownerUid);
 
       setState(() {
@@ -146,7 +141,6 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
 
   List<Appointment> _appointmentsOn(DateTime date) {
     final d = DateTime(date.year, date.month, date.day);
-
     return _allAppointments.where((a) => a.dateOnly == d).toList();
   }
 
@@ -164,10 +158,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         professional: pro,
         dayOfWeek: d.weekday,
       );
-
       if (eff.isNotEmpty) return true;
     }
-
     return false;
   }
 
@@ -182,12 +174,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     for (final pro in _professionals) {
       final map = pro.weeklySchedule;
       if (map == null) continue;
-
-      if (map.values.any((s) => s.isNotEmpty)) {
-        return true;
-      }
+      if (map.values.any((s) => s.isNotEmpty)) return true;
     }
-
     return false;
   }
 
@@ -219,13 +207,11 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     }
 
     final pro = _selectedProfessional!;
-
     final effective = _slotResolver.effectiveSlotsForProfessional(
       business: business,
       professional: pro,
       dayOfWeek: day,
     );
-
     if (effective.isEmpty) return const [];
 
     return _slotResolver.availableSlots(
@@ -237,12 +223,10 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
 
   Future<void> _submit() async {
     if (_submitting) return;
-
     final business = _business;
     if (business == null) return;
 
     final vocab = business.rubro.vocab;
-
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim();
     final service = _serviceCtrl.text.trim();
@@ -251,48 +235,40 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       _snack('Poné tu nombre');
       return;
     }
-
     if (phone.replaceAll(RegExp(r'[^\d]'), '').length < 8) {
       _snack('Poné un WhatsApp válido');
       return;
     }
-
     if (vocab.serviceRequired && service.isEmpty) {
       _snack('Completá ${vocab.serviceLabel.toLowerCase()}');
       return;
     }
-
     if (vocab.showVisitType &&
         (_visitType == null || _visitType!.isEmpty)) {
       _snack('Elegí el tipo de agendamiento');
       return;
     }
-
     if (_selectedSlot == null) {
       _snack('Elegí un horario');
       return;
     }
 
     String? professionalId;
-
     if (_professionals.length == 1) {
       professionalId = _professionals.first.id;
     } else if (_professionals.length > 1 && !_sinPreferencia) {
       professionalId = _selectedProfessional?.id;
-
       if (professionalId == null) {
         _snack('Elegí un profesional o seleccioná sin preferencia.');
         return;
       }
     } else {
-      // La asignación se realizará dentro del servicio de Firestore.
       professionalId = null;
     }
 
     final partySizeText = _partySizeCtrl.text.trim();
     final partySize =
         partySizeText.isEmpty ? null : int.tryParse(partySizeText);
-
     final petNameText = _petNameCtrl.text.trim();
 
     setState(() => _submitting = true);
@@ -312,25 +288,42 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       );
 
       if (!mounted) return;
-
       context.pushReplacement(
         '/b/${widget.ownerUid}/success',
         extra: created,
       );
+    } on RateLimitExceededException {
+  if (!mounted) return;
+  setState(() => _submitting = false);
+  await _showRateLimitDialog();
     } on SlotAlreadyBookedException {
       if (!mounted) return;
-
       setState(() => _submitting = false);
-
       _snack('Ese horario acaba de ocuparse. Elegí otro.');
     } catch (e) {
       if (!mounted) return;
-
       setState(() => _submitting = false);
-
       _snack('No se pudo reservar. Intentá de nuevo.');
     }
   }
+
+  Future<void> _showRateLimitDialog() async {
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Límite alcanzado'),
+      content: const Text(
+        'Alcanzaste tu límite de reservas. Pronto vas a poder volver a intentar.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Entendido'),
+        ),
+      ],
+    ),
+  );
+}
 
   void _snack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -341,15 +334,10 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   Future<void> _openWhatsapp(String phone) async {
     final clean = phone.replaceAll(RegExp(r'[^\d]'), '');
     if (clean.isEmpty) return;
-
     final uri = Uri.parse('https://wa.me/$clean');
-
     try {
       if (await canLaunchUrl(uri)) {
-        await launchUrl(
-          uri,
-          mode: LaunchMode.externalApplication,
-        );
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
     } catch (_) {}
   }
@@ -359,11 +347,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     return dias[d.weekday - 1];
   }
 
-  Widget _sectionTitle(
-    String title, {
-    String? subtitle,
-    IconData? icon,
-  }) {
+  Widget _sectionTitle(String title, {String? subtitle, IconData? icon}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
@@ -377,11 +361,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                 color: _accent.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(11),
               ),
-              child: Icon(
-                icon,
-                color: _accent,
-                size: 18,
-              ),
+              child: Icon(icon, color: _accent, size: 18),
             ),
             const SizedBox(width: 11),
           ],
@@ -416,9 +396,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
     );
   }
 
-  Widget _sectionCard({
-    required Widget child,
-  }) {
+  Widget _sectionCard({required Widget child}) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -443,10 +421,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         horizontal: 15,
         vertical: 16,
       ),
-      hintStyle: TextStyle(
-        color: _secondaryText,
-        fontSize: 13,
-      ),
+      hintStyle: TextStyle(color: _secondaryText, fontSize: 13),
       prefixIconColor: _secondaryText,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
@@ -458,10 +433,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(13),
-        borderSide: const BorderSide(
-          color: _accent,
-          width: 1.4,
-        ),
+        borderSide: const BorderSide(color: _accent, width: 1.4),
       ),
     );
   }
@@ -484,8 +456,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                 for (final p in _professionals)
                   SelectionChip(
                     label: p.name,
-                    selected: !_sinPreferencia &&
-                        _selectedProfessional?.id == p.id,
+                    selected:
+                        !_sinPreferencia && _selectedProfessional?.id == p.id,
                     onTap: () => setState(() {
                       _selectedProfessional = p;
                       _sinPreferencia = false;
@@ -532,10 +504,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                 children: [
                   Text(
                     'Tu profesional',
-                    style: TextStyle(
-                      color: _secondaryText,
-                      fontSize: 11,
-                    ),
+                    style: TextStyle(color: _secondaryText, fontSize: 11),
                   ),
                   const SizedBox(height: 3),
                   Text(
@@ -563,9 +532,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
   }
 
   Widget _buildVisitType(RubroVocab? vocab) {
-    if (vocab?.showVisitType != true) {
-      return const SizedBox.shrink();
-    }
+    if (vocab?.showVisitType != true) return const SizedBox.shrink();
 
     return _sectionCard(
       child: Column(
@@ -584,10 +551,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
             ),
             items: (vocab?.visitTypeOptions ?? const [])
                 .map<DropdownMenuItem<String>>(
-                  (v) => DropdownMenuItem<String>(
-                    value: v,
-                    child: Text(v),
-                  ),
+                  (v) => DropdownMenuItem<String>(value: v, child: Text(v)),
                 )
                 .toList(),
             onChanged: (v) => setState(() => _visitType = v),
@@ -668,13 +632,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
                 final d = DateTime.now().add(Duration(days: i));
-
-                final dOnly = DateTime(
-                  d.year,
-                  d.month,
-                  d.day,
-                );
-
+                final dOnly = DateTime(d.year, d.month, d.day);
                 final selected = dOnly == _selectedDate;
                 final hasSlots = _dayHasAnySlots(dOnly);
 
@@ -703,7 +661,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         children: [
           _sectionTitle(
             '¿A qué hora?',
-            subtitle: 'Los horarios disponibles se actualizan según tu elección.',
+            subtitle:
+                'Los horarios disponibles se actualizan según tu elección.',
             icon: Icons.schedule_rounded,
           ),
           SlotsGrid(
@@ -747,11 +706,8 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 14,
-                color: _secondaryText,
-              ),
+              Icon(Icons.lock_outline_rounded,
+                  size: 14, color: _secondaryText),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
@@ -797,10 +753,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
             : const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.calendar_month_rounded,
-                    size: 19,
-                  ),
+                  Icon(Icons.calendar_month_rounded, size: 19),
                   SizedBox(width: 9),
                   Text(
                     'Confirmar reserva',
@@ -820,11 +773,7 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
       padding: const EdgeInsets.only(top: 32, bottom: 8),
       child: Column(
         children: [
-          Container(
-            width: 32,
-            height: 1,
-            color: _border,
-          ),
+          Container(width: 32, height: 1, color: _border),
           const SizedBox(height: 15),
           Text(
             'DESARROLLADO POR JPLABS',
@@ -868,66 +817,51 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
                       )
                     : Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: 560,
-                          ),
+                          constraints:
+                              const BoxConstraints(maxWidth: 560),
                           child: RefreshIndicator(
                             onRefresh: _loadAll,
                             color: _accent,
                             child: ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
+                              physics:
+                                  const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.fromLTRB(
-                                18,
-                                18,
-                                18,
-                                30,
-                              ),
+                                  18, 18, 18, 30),
                               children: [
                                 BusinessHeader(
                                   business: business,
                                   onWhatsapp: business.whatsapp.isEmpty
                                       ? null
                                       : () => _openWhatsapp(
-                                            business.whatsapp,
-                                          ),
+                                          business.whatsapp),
                                 ),
-
                                 const SizedBox(height: 22),
-
                                 if (!_anyScheduleConfigured)
                                   NoScheduleCard(
                                     onWhatsapp: business.whatsapp.isEmpty
                                         ? null
                                         : () => _openWhatsapp(
-                                              business.whatsapp,
-                                            ),
+                                            business.whatsapp),
                                   )
                                 else ...[
                                   if (_professionals.isNotEmpty) ...[
                                     _buildProfessionalSection(),
                                     const SizedBox(height: 14),
                                   ],
-
                                   if (vocab?.showVisitType == true) ...[
                                     _buildVisitType(vocab),
                                     const SizedBox(height: 14),
                                   ],
-
                                   _buildServiceSection(vocab),
                                   const SizedBox(height: 14),
-
                                   _buildDateSection(),
                                   const SizedBox(height: 14),
-
                                   _buildSlotsSection(),
                                   const SizedBox(height: 14),
-
                                   _buildClientSection(),
                                   const SizedBox(height: 20),
-
                                   _buildSubmitButton(),
                                 ],
-
                                 _buildFooter(),
                               ],
                             ),
