@@ -15,7 +15,7 @@ class AgendaListScreen extends StatefulWidget {
 }
 
 class _AgendaListScreenState extends State<AgendaListScreen> {
-  AppointmentFilter _filter = AppointmentFilter.upcoming;
+  AppointmentFilter _filter = AppointmentFilter.active;
 
   List<Appointment> _items = const [];
   bool _hasMore = false;
@@ -102,9 +102,7 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
           await Repositories.appointment().countAllFilters();
       if (!mounted) return;
       setState(() => _counts = counts);
-    } catch (_) {
-      // No bloquea si fallan los counts (falta de índice, etc.)
-    }
+    } catch (_) {}
   }
 
   Future<void> _refresh() async {
@@ -230,10 +228,6 @@ class _AgendaListScreenState extends State<AgendaListScreen> {
   }
 }
 
-// ─────────────────────────────────────────────
-// BOTÓN CARGAR MÁS
-// ─────────────────────────────────────────────
-
 class _LoadMoreButton extends StatelessWidget {
   final bool loading;
   final VoidCallback onTap;
@@ -256,7 +250,8 @@ class _LoadMoreButton extends StatelessWidget {
               )
             : OutlinedButton.icon(
                 onPressed: onTap,
-                icon: const Icon(Icons.expand_more_rounded, size: 18),
+                icon:
+                    const Icon(Icons.expand_more_rounded, size: 18),
                 label: const Text('Cargar más'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.accent,
@@ -275,10 +270,6 @@ class _LoadMoreButton extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-// FILTROS
-// ─────────────────────────────────────────────
-
 class _FilterBar extends StatelessWidget {
   final AppointmentFilter selected;
   final FilterCounts? counts;
@@ -292,14 +283,12 @@ class _FilterBar extends StatelessWidget {
 
   String _label(AppointmentFilter f) {
     switch (f) {
-      case AppointmentFilter.all:
-        return 'Todas';
-      case AppointmentFilter.today:
-        return 'Hoy';
-      case AppointmentFilter.upcoming:
-        return 'Próximas';
-      case AppointmentFilter.past:
-        return 'Pasadas';
+      case AppointmentFilter.active:
+        return 'Activas';
+      case AppointmentFilter.completed:
+        return 'Completadas';
+      case AppointmentFilter.cancelled:
+        return 'Canceladas';
     }
   }
 
@@ -307,14 +296,12 @@ class _FilterBar extends StatelessWidget {
     final c = counts;
     if (c == null) return 0;
     switch (f) {
-      case AppointmentFilter.all:
-        return c.all;
-      case AppointmentFilter.today:
-        return c.today;
-      case AppointmentFilter.upcoming:
-        return c.upcoming;
-      case AppointmentFilter.past:
-        return c.past;
+      case AppointmentFilter.active:
+        return c.active;
+      case AppointmentFilter.completed:
+        return c.completed;
+      case AppointmentFilter.cancelled:
+        return c.cancelled;
     }
   }
 
@@ -358,7 +345,8 @@ class _FilterBar extends StatelessWidget {
                       borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: active
-                            ? AppColors.accent.withValues(alpha: 0.55)
+                            ? AppColors.accent
+                                .withValues(alpha: 0.55)
                             : theme.dividerColor,
                       ),
                     ),
@@ -415,10 +403,6 @@ class _FilterBar extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-// HEADER DE FECHA
-// ─────────────────────────────────────────────
-
 class _DateHeader extends StatelessWidget {
   final DateTime date;
   const _DateHeader({required this.date});
@@ -438,7 +422,8 @@ class _DateHeader extends StatelessWidget {
       'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
     ];
 
-    final base = '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]}';
+    final base =
+        '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]}';
     if (diff == 0) return 'Hoy · $base';
     if (diff == 1) return 'Mañana · $base';
     if (diff == -1) return 'Ayer · $base';
@@ -485,10 +470,6 @@ class _DateHeader extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────
-// EMPTY STATE / ERROR
-// ─────────────────────────────────────────────
-
 class _EmptyAgenda extends StatelessWidget {
   final AppointmentFilter filter;
   final VoidCallback onCreate;
@@ -497,30 +478,27 @@ class _EmptyAgenda extends StatelessWidget {
 
   String _title() {
     switch (filter) {
-      case AppointmentFilter.all:
-        return 'Sin agendamientos';
-      case AppointmentFilter.today:
-        return 'Sin agendamientos para hoy';
-      case AppointmentFilter.upcoming:
-        return 'Sin próximos agendamientos';
-      case AppointmentFilter.past:
-        return 'Sin agendamientos pasados';
+      case AppointmentFilter.active:
+        return 'Sin agendamientos activos';
+      case AppointmentFilter.completed:
+        return 'Sin agendamientos completados';
+      case AppointmentFilter.cancelled:
+        return 'Sin agendamientos cancelados';
     }
   }
 
   String _subtitle() {
     switch (filter) {
-      case AppointmentFilter.all:
-        return 'Cuando crees el primero, va a aparecer acá.';
-      case AppointmentFilter.today:
-      case AppointmentFilter.upcoming:
+      case AppointmentFilter.active:
         return 'Tocá el botón para añadir un nuevo agendamiento.';
-      case AppointmentFilter.past:
-        return 'Acá vas a ver los que ya pasaron.';
+      case AppointmentFilter.completed:
+        return 'Acá vas a ver los que ya se completaron.';
+      case AppointmentFilter.cancelled:
+        return 'Acá vas a ver los que fueron cancelados.';
     }
   }
 
-  bool _showCta() => filter != AppointmentFilter.past;
+  bool _showCta() => filter == AppointmentFilter.active;
 
   @override
   Widget build(BuildContext context) {

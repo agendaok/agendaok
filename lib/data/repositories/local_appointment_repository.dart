@@ -109,12 +109,21 @@ class LocalAppointmentRepository implements AppointmentRepository {
 
   Future<List<Appointment>> _getRecentActive(int limit) async {
     final all = await _readAll();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
     final active = all
         .where((a) =>
-            a.status == AppointmentStatus.pending ||
-            a.status == AppointmentStatus.confirmed)
+            (a.status == AppointmentStatus.pending ||
+                a.status == AppointmentStatus.confirmed) &&
+            !a.dateOnly.isBefore(today))
         .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) {
+        final c = a.dateOnly.compareTo(b.dateOnly);
+        return c != 0
+            ? c
+            : a.slot.minutesOfDay.compareTo(b.slot.minutesOfDay);
+      });
     return active.take(limit).toList();
   }
 
@@ -148,60 +157,89 @@ class LocalAppointmentRepository implements AppointmentRepository {
 
   List<Appointment> _applyFilterAndSort(
       List<Appointment> all, AppointmentFilter filter) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
     List<Appointment> filtered;
     switch (filter) {
-      case AppointmentFilter.all:
-        filtered = List.from(all);
+      case AppointmentFilter.active:
+        filtered = all
+            .where((a) =>
+                a.status == AppointmentStatus.pending ||
+                a.status == AppointmentStatus.confirmed)
+            .toList()
+          ..sort((a, b) {
+            final c = a.dateOnly.compareTo(b.dateOnly);
+            return c != 0
+                ? c
+                : a.slot.minutesOfDay
+                    .compareTo(b.slot.minutesOfDay);
+          });
         break;
-      case AppointmentFilter.today:
-        filtered = all.where((a) => a.dateOnly == today).toList();
+      case AppointmentFilter.completed:
+        filtered = all
+            .where((a) => a.status == AppointmentStatus.done)
+            .toList()
+          ..sort((a, b) {
+            final c = b.dateOnly.compareTo(a.dateOnly);
+            return c != 0
+                ? c
+                : b.slot.minutesOfDay
+                    .compareTo(a.slot.minutesOfDay);
+          });
         break;
-      case AppointmentFilter.upcoming:
-        filtered = all.where((a) => !a.dateOnly.isBefore(today)).toList();
-        break;
-      case AppointmentFilter.past:
-        filtered = all.where((a) => a.dateOnly.isBefore(today)).toList();
+      case AppointmentFilter.cancelled:
+        filtered = all
+            .where((a) => a.status == AppointmentStatus.cancelled)
+            .toList()
+          ..sort((a, b) {
+            final c = b.dateOnly.compareTo(a.dateOnly);
+            return c != 0
+                ? c
+                : b.slot.minutesOfDay
+                    .compareTo(a.slot.minutesOfDay);
+          });
         break;
     }
-
-    switch (filter) {
-      case AppointmentFilter.all:
-      case AppointmentFilter.past:
-        filtered.sort((a, b) {
-          final c = b.dateOnly.compareTo(a.dateOnly);
-          return c != 0
-              ? c
-              : a.slot.minutesOfDay.compareTo(b.slot.minutesOfDay);
-        });
-        break;
-      case AppointmentFilter.today:
-      case AppointmentFilter.upcoming:
-        filtered.sort((a, b) {
-          final c = a.dateOnly.compareTo(b.dateOnly);
-          return c != 0
-              ? c
-              : a.slot.minutesOfDay.compareTo(b.slot.minutesOfDay);
-        });
-        break;
-    }
-
     return filtered;
   }
 
   @override
   Future<FilterCounts> countAllFilters() async {
     final all = await _readAll();
+    return FilterCounts(
+      active: all
+          .where((a) =>
+              a.status == AppointmentStatus.pending ||
+              a.status == AppointmentStatus.confirmed)
+          .length,
+      completed: all
+          .where((a) => a.status == AppointmentStatus.done)
+          .length,
+      cancelled: all
+          .where((a) => a.status == AppointmentStatus.cancelled)
+          .length,
+    );
+  }
+
+  @override
+  Future<void> autoMarkPastAppointments() async {
+    final all = await _readAll();
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    return FilterCounts(
-      all: all.length,
-      today: all.where((a) => a.dateOnly == today).length,
-      upcoming: all.where((a) => !a.dateOnly.isBefore(today)).length,
-      past: all.where((a) => a.dateOnly.isBefore(today)).length,
-    );
+    bool changed = false;
+    final updated = all.map((a) {
+      if (a.dateOnly.isBefore(today) &&
+          (a.status == AppointmentStatus.pending ||
+              a.status == AppointmentStatus.confirmed)) {
+        changed = true;
+        return a.copyWith(
+          status: a.status == AppointmentStatus.confirmed
+              ? AppointmentStatus.done
+              : AppointmentStatus.cancelled,
+        );
+      }
+      return a;
+    }).toList();
+
+    if (changed) await _writeAll(updated);
   }
 }

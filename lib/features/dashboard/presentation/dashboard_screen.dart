@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants/app_constants.dart';
@@ -44,6 +45,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _isTrial = !_hasFirebaseSession();
     _loadUser();
+    _maybeAutoMark();
     _setupRecent();
     _setupTrialWatch();
 
@@ -60,6 +62,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return FirebaseAuth.instance.currentUser != null;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> _maybeAutoMark() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final now = DateTime.now();
+      final todayStr =
+          '${now.year.toString().padLeft(4, '0')}-'
+          '${now.month.toString().padLeft(2, '0')}-'
+          '${now.day.toString().padLeft(2, '0')}';
+
+      if (prefs.getString('last_auto_mark_date') == todayStr) return;
+
+      await Repositories.appointment().autoMarkPastAppointments();
+      await prefs.setString('last_auto_mark_date', todayStr);
+    } catch (_) {
+      // No bloquea el dashboard si falla
     }
   }
 
@@ -154,8 +174,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _refresh() async {
-    // Re-suscribimos el listener. Para Firestore respeta caché (0 reads si no
-    // cambió nada). Para Local emite el estado actual al instante.
     final completer = Completer<void>();
     await _recentSub?.cancel();
     _recentSub = Repositories.appointment()
@@ -210,7 +228,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final uid = _user?.uid ?? '';
     if (uid.isEmpty || uid == 'local') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo obtener el enlace público.')),
+        const SnackBar(
+            content: Text('No se pudo obtener el enlace público.')),
       );
       return;
     }
@@ -245,7 +264,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _openBuyWhatsapp() async {
     final uri = Uri.parse(
-      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, estoy interesado en adquirir AGENDA OK.')}',
+      'https://wa.me/${AppConstants.developerWhatsapp}?text=${Uri.encodeComponent('Hola, estoy interesado en adquirir AGENDA OK. Quisiera conocer los planes y cómo puedo realizar la compra.')}',
     );
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -427,7 +446,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 }
 
 // ─────────────────────────────────────────────
-// COMPONENTES VISUALES (sin cambios)
+// HEADER
 // ─────────────────────────────────────────────
 
 class _DashboardHeader extends StatelessWidget {
@@ -473,7 +492,9 @@ class _DashboardHeader extends StatelessWidget {
               Expanded(
                 child: Center(
                   child: Image.asset(
-                    isDark ? 'assets/logodark.webp' : 'assets/logo.webp',
+                    isDark
+                        ? 'assets/logodark.webp'
+                        : 'assets/logo.webp',
                     height: 56,
                     fit: BoxFit.contain,
                     filterQuality: FilterQuality.high,
@@ -519,7 +540,8 @@ class _TrialTimerButton extends StatelessWidget {
     } else if (remaining.inMinutes < 5) {
       accentColor = AppColors.warning;
     } else {
-      accentColor = isDark ? const Color(0xFFA7B6CC) : AppColors.accent;
+      accentColor =
+          isDark ? const Color(0xFFA7B6CC) : AppColors.accent;
     }
 
     final hours = remaining.inHours.toString().padLeft(2, '0');
@@ -624,6 +646,10 @@ class _CopyLinkButton extends StatelessWidget {
   }
 }
 
+// ─────────────────────────────────────────────
+// FECHA
+// ─────────────────────────────────────────────
+
 class _DatePill extends StatelessWidget {
   final String text;
   const _DatePill({required this.text});
@@ -640,10 +666,14 @@ class _DatePill extends StatelessWidget {
           padding:
               const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+            color: isDark
+                ? AppColors.darkSurface
+                : AppColors.lightSurface,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: isDark ? AppColors.darkBorder : AppColors.lightBorder),
+                color: isDark
+                    ? AppColors.darkBorder
+                    : AppColors.lightBorder),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -665,6 +695,10 @@ class _DatePill extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────
+// EMPTY STATE
+// ─────────────────────────────────────────────
 
 class _EmptyToday extends StatelessWidget {
   final VoidCallback onCreate;
@@ -739,6 +773,10 @@ class _EmptyToday extends StatelessWidget {
     );
   }
 }
+
+// ─────────────────────────────────────────────
+// FOOTER
+// ─────────────────────────────────────────────
 
 class _BottomBar extends StatelessWidget {
   final VoidCallback onSupport;

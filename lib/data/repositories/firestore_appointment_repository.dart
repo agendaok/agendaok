@@ -91,10 +91,14 @@ class FirestoreAppointmentRepository implements AppointmentRepository {
 
   @override
   Stream<List<Appointment>> watchRecentActive({int limit = 10}) {
+    final todayStr = _today().toIso8601String();
+
     return _col
         .where('ownerUid', isEqualTo: _uid)
         .where('status', whereIn: ['pending', 'confirmed'])
-        .orderBy('createdAt', descending: true)
+        .where('date', isGreaterThanOrEqualTo: todayStr)
+        .orderBy('date')
+        .orderBy('slot')
         .limit(limit)
         .snapshots()
         .map((snap) => snap.docs
@@ -109,9 +113,6 @@ class FirestoreAppointmentRepository implements AppointmentRepository {
     int limit = 10,
     String? cursor,
   }) async {
-    final today = _today();
-    final todayStr = today.toIso8601String();
-
     Query<Map<String, dynamic>> query =
         _col.where('ownerUid', isEqualTo: _uid);
 
@@ -132,27 +133,23 @@ class FirestoreAppointmentRepository implements AppointmentRepository {
     }
 
     switch (filter) {
-      case AppointmentFilter.all:
+      case AppointmentFilter.active:
         query = query
-            .orderBy('date', descending: true)
-            .orderBy('slot');
-        break;
-      case AppointmentFilter.today:
-        query = query
-            .where('date', isEqualTo: todayStr)
-            .orderBy('slot');
-        break;
-      case AppointmentFilter.upcoming:
-        query = query
-            .where('date', isGreaterThanOrEqualTo: todayStr)
+            .where('status', whereIn: ['pending', 'confirmed'])
             .orderBy('date')
             .orderBy('slot');
         break;
-      case AppointmentFilter.past:
+      case AppointmentFilter.completed:
         query = query
-            .where('date', isLessThan: todayStr)
+            .where('status', isEqualTo: 'done')
             .orderBy('date', descending: true)
-            .orderBy('slot');
+            .orderBy('slot', descending: true);
+        break;
+      case AppointmentFilter.cancelled:
+        query = query
+            .where('status', isEqualTo: 'cancelled')
+            .orderBy('date', descending: true)
+            .orderBy('slot', descending: true);
         break;
     }
 
@@ -160,7 +157,6 @@ class FirestoreAppointmentRepository implements AppointmentRepository {
       query = query.startAfter(startAfterValues);
     }
 
-    // Pedimos limit+1 para saber si hay más.
     final snap = await query.limit(limit + 1).get();
     final docs = snap.docs;
     final hasMore = docs.length > limit;
@@ -190,32 +186,52 @@ class FirestoreAppointmentRepository implements AppointmentRepository {
 
   @override
   Future<FilterCounts> countAllFilters() async {
-    final todayStr = _today().toIso8601String();
-
-    final futures = await Future.wait([
-      _col.where('ownerUid', isEqualTo: _uid).count().get(),
+    final results = await Future.wait([
       _col
           .where('ownerUid', isEqualTo: _uid)
-          .where('date', isEqualTo: todayStr)
+          .where('status', whereIn: ['pending', 'confirmed'])
           .count()
           .get(),
       _col
           .where('ownerUid', isEqualTo: _uid)
-          .where('date', isGreaterThanOrEqualTo: todayStr)
+          .where('status', isEqualTo: 'done')
           .count()
           .get(),
       _col
           .where('ownerUid', isEqualTo: _uid)
-          .where('date', isLessThan: todayStr)
+          .where('status', isEqualTo: 'cancelled')
           .count()
           .get(),
     ]);
 
     return FilterCounts(
-      all: futures[0].count ?? 0,
-      today: futures[1].count ?? 0,
-      upcoming: futures[2].count ?? 0,
-      past: futures[3].count ?? 0,
+      active: results[0].count ?? 0,
+      completed: results[1].count ?? 0,
+      cancelled: results[2].count ?? 0,
     );
+  }
+
+  @override
+  Future<void> autoMarkPastAppointments() async {
+    final todayStr = _today().toIso8601String();
+
+    final snap = await _col
+        .where('ownerUid', isEqualTo: _uid)
+        .where('date', isLessThan: todayStr)
+        .where('status', whereIn: ['pending', 'confirmed'])
+        .get();
+
+    if (snap.docs.isEmpty) return;
+
+    final batch = _db.batch();
+
+    for (final doc in snap.docs) {
+      final status = doc.data()['status'] as String? ?? 'pending';
+      final nextStatus =
+          status == 'confirmed' ? 'done' : 'cancelled';
+      batch.update(doc.reference, {'status': nextStatus});
+    }
+
+    await batch.commit();
   }
 }

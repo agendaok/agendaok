@@ -1,7 +1,7 @@
 import '../models/appointment.dart';
 import '../models/appointment_status.dart';
 
-enum AppointmentFilter { all, today, upcoming, past }
+enum AppointmentFilter { active, completed, cancelled }
 
 class AppointmentPage {
   final List<Appointment> items;
@@ -16,16 +16,14 @@ class AppointmentPage {
 }
 
 class FilterCounts {
-  final int all;
-  final int today;
-  final int upcoming;
-  final int past;
+  final int active;
+  final int completed;
+  final int cancelled;
 
   const FilterCounts({
-    required this.all,
-    required this.today,
-    required this.upcoming,
-    required this.past,
+    required this.active,
+    required this.completed,
+    required this.cancelled,
   });
 }
 
@@ -37,17 +35,22 @@ abstract class AppointmentRepository {
   Future<void> updateStatus(String id, AppointmentStatus status);
   Future<void> delete(String id);
 
-  /// Stream de las últimas [limit] citas activas (pending/confirmed)
-  /// ordenadas por createdAt DESC. Para el dashboard.
+  /// Stream de las últimas [limit] citas activas (pending/confirmed) con
+  /// fecha >= hoy, ordenadas por fecha ASC. Para el dashboard.
   Stream<List<Appointment>> watchRecentActive({int limit = 10});
 
-  /// Página de citas filtradas con cursor para paginar.
+  /// Página de citas filtradas por estado con cursor para paginar.
   Future<AppointmentPage> getPage({
     required AppointmentFilter filter,
     int limit = 10,
     String? cursor,
   });
 
-  /// Cuenta citas por cada filtro. Para los badges.
+  /// Cuenta citas por cada estado. Para los badges.
   Future<FilterCounts> countAllFilters();
+
+  /// Auto-marca como "done" las citas confirmadas cuya fecha ya pasó
+  /// y como "cancelled" las pendientes cuya fecha ya pasó.
+  /// Corre 1×/día (el llamador debe controlar la frecuencia).
+  Future<void> autoMarkPastAppointments();
 }

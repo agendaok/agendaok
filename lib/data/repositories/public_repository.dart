@@ -1,4 +1,3 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/scheduling/time_slot.dart';
@@ -9,57 +8,61 @@ import '../models/professional.dart';
 import 'firestore_appointment_lock_service.dart';
 
 class PublicRepository {
+  /// Días que se muestran hacia adelante en el link público.
+  /// Coincide con el `itemCount: 14` de la pantalla pública.
+  static const int bookingDaysAhead = 13;
+
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   late final FirestoreAppointmentLockService _lockService =
       FirestoreAppointmentLockService(firestore: _db);
 
-  // Obtiene los datos del negocio directamente desde users.
   Future<AppUser?> getBusiness(String ownerUid) async {
-    final doc = await _db
-        .collection('users')
-        .doc(ownerUid)
-        .get();
-
+    final doc = await _db.collection('users').doc(ownerUid).get();
     if (!doc.exists) return null;
-
-    return AppUser.fromJson({
-      ...doc.data()!,
-      'uid': ownerUid,
-    });
+    return AppUser.fromJson({...doc.data()!, 'uid': ownerUid});
   }
 
-  // Obtiene los profesionales activos del negocio.
   Future<List<Professional>> getActiveProfessionals(
-    String ownerUid,
-  ) async {
+      String ownerUid) async {
     final snap = await _db
         .collection('professionals')
         .where('ownerUid', isEqualTo: ownerUid)
         .get();
 
     return snap.docs
-        .map((d) => Professional.fromJson({
-              ...d.data(),
-              'id': d.id,
-            }))
+        .map((d) =>
+            Professional.fromJson({...d.data(), 'id': d.id}))
         .where((p) => p.active)
         .toList()
-      ..sort(
-        (a, b) => a.name.toLowerCase().compareTo(
-              b.name.toLowerCase(),
-            ),
-      );
+      ..sort((a, b) => a.name
+          .toLowerCase()
+          .compareTo(b.name.toLowerCase()));
   }
 
-  /// Devuelve solamente información de ocupación.
-  /// Incluye reservas generales y reservas por profesional.
+  String _lockDateKey(DateTime d) {
+    return '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+  }
+
+  /// Lee solo los locks del rango visible [today, today+bookingDaysAhead].
+  /// No lee locks de días pasados ni de más allá del horizonte visible.
   Future<List<Appointment>> getAllAppointments(
-    String ownerUid,
-  ) async {
+      String ownerUid) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final maxDate =
+        today.add(const Duration(days: bookingDaysAhead));
+
+    final todayKey = _lockDateKey(today);
+    final maxKey = _lockDateKey(maxDate);
+
     final snap = await _db
         .collection('appointment_locks')
         .where('ownerUid', isEqualTo: ownerUid)
+        .where('date', isGreaterThanOrEqualTo: todayKey)
+        .where('date', isLessThanOrEqualTo: maxKey)
         .get();
 
     final appointments = <Appointment>[];
@@ -114,7 +117,6 @@ class PublicRepository {
     return appointments;
   }
 
-  // Crea una reserva pendiente desde la página pública.
   Future<Appointment> createPendingAppointment({
     required String ownerUid,
     required String? professionalId,
