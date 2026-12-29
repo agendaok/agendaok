@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="AGENDA OK">
 
-  <meta name="theme-color" content="#FFFFFF">
+  <meta name="theme-color" content="#F5F6F8">
 
   <link rel="icon" type="image/webp" href="icono.webp">
   <link rel="apple-touch-icon" href="icono.webp">
@@ -33,10 +33,9 @@
       margin: 0;
       padding: 0;
       overflow: hidden;
-      background-color: #FFFFFF;
+      background-color: #F5F6F8;
     }
 
-    /* Splash de carga siempre blanco */
     #app-splash {
       position: fixed;
       inset: 0;
@@ -45,7 +44,7 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background-color: #FFFFFF;
+      background-color: #F5F6F8;
       transition: opacity 0.25s ease;
     }
 
@@ -54,13 +53,24 @@
       pointer-events: none;
     }
 
+    /* Card blanca alrededor del logo, sobre el splash gris */
+    #splash-logo-container {
+      width: 104px;
+      height: 104px;
+      padding: 16px;
+      background: #FFFFFF;
+      border-radius: 28px;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+    }
+
     #splash-logo {
-      width: 88px;
-      height: 88px;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
-      margin-bottom: 22px;
-      border-radius: 22px;
-      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
     }
 
     #splash-spinner {
@@ -88,17 +98,17 @@
   </style>
 </head>
 <body>
-  <!-- Splash visible mientras Flutter carga -->
+  <!-- Splash con card blanca sobre fondo gris -->
   <div id="app-splash">
-    <img id="splash-logo" src="icono.webp" alt="AGENDA OK">
+    <div id="splash-logo-container">
+      <img id="splash-logo" src="icono.webp" alt="AGENDA OK">
+    </div>
     <div id="splash-spinner"></div>
     <div id="splash-text">Cargando...</div>
   </div>
 
   <script>
-    // Fix Android Web: cuando el teclado se cierra, forzar el reset
-    // del scroll y del foco para que Flutter vuelva a dibujar en
-    // toda la pantalla (elimina el espacio en blanco residual).
+    // Fix Android Web: al cerrar el teclado, reset scroll + foco
     (function () {
       if (!window.visualViewport) return;
 
@@ -127,7 +137,7 @@
   </script>
 
   <script>
-    // Ocultar splash cuando Flutter esté listo.
+    // Ocultar splash cuando Flutter esté listo
     (function () {
       let hidden = false;
 
