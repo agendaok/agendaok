@@ -18,7 +18,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="AGENDA OK">
 
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#FFFFFF">
 
   <link rel="icon" type="image/webp" href="icono.webp">
   <link rel="apple-touch-icon" href="icono.webp">
@@ -33,24 +33,10 @@
       margin: 0;
       padding: 0;
       overflow: hidden;
-      background-color: #F5F6F8;
+      background-color: #FFFFFF;
     }
 
-    /* Modo oscuro automático según el sistema */
-    @media (prefers-color-scheme: dark) {
-      html, body {
-        background-color: #101215;
-      }
-      #splash-text {
-        color: #9BA4AE;
-      }
-      #splash-spinner {
-        border-color: rgba(255, 255, 255, 0.12);
-        border-top-color: #526B85;
-      }
-    }
-
-    /* Splash overlay */
+    /* Splash de carga siempre blanco */
     #app-splash {
       position: fixed;
       inset: 0;
@@ -59,14 +45,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background-color: #F5F6F8;
+      background-color: #FFFFFF;
       transition: opacity 0.25s ease;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      #app-splash {
-        background-color: #101215;
-      }
     }
 
     #app-splash.fade-out {
@@ -79,9 +59,6 @@
       height: 88px;
       object-fit: contain;
       margin-bottom: 22px;
-      /* En modo oscuro, el OK azul/verde se ve bien;
-         si tu icono tiene fondo blanco opaco, avisame y le agrego
-         un borde suave o mask */
       border-radius: 22px;
       box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
     }
@@ -165,23 +142,18 @@
         }, 300);
       }
 
-      // 1) Evento oficial de Flutter
       window.addEventListener('flutter-first-frame', hideSplash);
 
-      // 2) Respaldo: observar cuándo Flutter agrega su vista al DOM
       try {
         const observer = new MutationObserver(function () {
           const fltView = document.querySelector('flutter-view, flt-glass-pane');
           if (fltView) {
-            // Dar un respiro para que termine de pintar
             setTimeout(hideSplash, 400);
           }
         });
         observer.observe(document.body, { childList: true, subtree: true });
       } catch (_) {}
 
-      // 3) Respaldo final: si nada de lo anterior dispara en 12 segundos,
-      //    quitar el splash igual para no trabar la pantalla.
       setTimeout(hideSplash, 12000);
     })();
   </script>
