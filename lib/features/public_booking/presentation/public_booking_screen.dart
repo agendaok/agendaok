@@ -132,11 +132,13 @@ class _PublicBookingScreenState extends State<PublicBookingScreen> {
         _loading = false;
       });
     } catch (e) {
-      setState(() {
-        _loadError = 'No se pudo cargar el negocio. Revisá tu conexión.';
-        _loading = false;
-      });
-    }
+  debugPrint('ERROR REAL AL CARGAR RESERVA PÚBLICA: $e');
+
+  setState(() {
+    _loadError = 'Error detectado: $e';
+    _loading = false;
+  });
+}
   }
 
   List<Appointment> _appointmentsOn(DateTime date) {
