@@ -443,4 +443,29 @@ AgendaOK está destinada a la gestión de actividades comerciales y profesionale
 
 Los negocios deberán actuar con especial cuidado cuando soliciten o registren información de menores de edad.
 
-Cuando corresponda, deberán obtener las autorizaciones necesarias de sus representantes leg
+Cuando corresponda, deberán obtener las autorizaciones necesarias de sus representantes legales y cumplir las disposiciones aplicables.
+''',
+      ),
+      LegalSection(
+        title: '12. Actualizaciones de esta política',
+        content: '''
+JPLABS podrá actualizar esta Política de Privacidad cuando resulte necesario por cambios en AgendaOK, en sus funcionalidades, en los servicios utilizados o en la legislación aplicable.
+
+La versión vigente estará disponible dentro de la plataforma.
+''',
+      ),
+      LegalSection(
+        title: '13. Legislación aplicable',
+        content: '''
+Esta Política de Privacidad se interpretará conforme a la legislación aplicable de la República del Paraguay, sin perjuicio de las normas que correspondan según cada situación.
+''',
+      ),
+      LegalSection(
+        title: '14. Consultas',
+        content: '''
+Las consultas relacionadas con esta Política de Privacidad o con el tratamiento de información administrada directamente por JPLABS podrán realizarse mediante los canales de soporte habilitados para AgendaOK.
+''',
+      ),
+    ],
+  );
+}
