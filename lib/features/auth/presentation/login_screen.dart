@@ -21,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   bool _showPass = false;
   bool _loading = false;
+  bool _acceptedLegal = false;
   String? _error;
 
   static const _emailDomain = 'agendaok.app';
@@ -30,6 +31,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (_loading) return;
+
+    if (!_acceptedLegal) {
+      setState(() {
+        _error = 'Debés aceptar los Términos y Condiciones '
+            'y la Política de Privacidad para continuar.';
+      });
+      return;
+    }
 
     final username = _userCtrl.text.trim().toLowerCase();
     final password = _passCtrl.text;
@@ -178,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   children: [
                     const SizedBox(height: 12),
 
-                                        // LOGO
+                    // LOGO
                     Center(
                       child: Image.asset(
                         isDark
@@ -271,7 +280,89 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 22),
+
+                    // ACEPTACIÓN OBLIGATORIA DE DOCUMENTOS LEGALES
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(
+                          color: _acceptedLegal
+                              ? AppColors.blue.withValues(alpha: 0.45)
+                              : theme.dividerColor.withValues(
+                                  alpha: 0.45,
+                                ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Checkbox(
+                            value: _acceptedLegal,
+                            activeColor: AppColors.blue,
+                            onChanged: _loading
+                                ? null
+                                : (value) {
+                                    setState(() {
+                                      _acceptedLegal = value ?? false;
+                                      _error = null;
+                                    });
+                                  },
+                          ),
+                          Expanded(
+                            child: Wrap(
+                              crossAxisAlignment:
+                                  WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Acepto los ',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                InkWell(
+                                  onTap: () => context.push('/terms'),
+                                  child: const Text(
+                                    'Términos y Condiciones',
+                                    style: TextStyle(
+                                      color: AppColors.blue,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  ' y la ',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                InkWell(
+                                  onTap: () => context.push('/privacy'),
+                                  child: const Text(
+                                    'Política de Privacidad',
+                                    style: TextStyle(
+                                      color: AppColors.blue,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '.',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 14),
 
                     if (_error != null) ...[
                       Container(
@@ -316,7 +407,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     SizedBox(
                       height: 54,
                       child: ElevatedButton(
-                        onPressed: _loading ? null : _submit,
+                        onPressed:
+                            _loading || !_acceptedLegal ? null : _submit,
                         style: ElevatedButton.styleFrom(
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(15),

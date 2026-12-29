@@ -59,17 +59,6 @@ class BusinessHeader extends StatelessWidget {
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  business.rubro.label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12,
-                    color: isDark
-                        ? const Color(0xFF9BA4AE)
-                        : const Color(0xFF7D8792),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
               ],
             ),
           ),
@@ -601,3 +590,4 @@ class BookingErrorState extends StatelessWidget {
     );
   }
 }
+"
