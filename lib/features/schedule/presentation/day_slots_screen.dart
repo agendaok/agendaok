@@ -104,25 +104,25 @@ class _DaySlotsScreenState extends State<DaySlotsScreen> {
   }
 
   List<TimeSlot> _generate(
-    TimeSlot from,
-    TimeSlot to,
-    int intervalMin,
-  ) {
-    final result = <TimeSlot>[];
-    final start = from.minutesOfDay;
-    final end = to.minutesOfDay;
+  TimeSlot from,
+  TimeSlot to,
+  int intervalMin,
+) {
+  final result = <TimeSlot>[];
+  final start = from.minutesOfDay;
+  final end = to.minutesOfDay;
 
-    if (end < start) return result;
+  if (end <= start || intervalMin <= 0) return result;
 
-    var cur = start;
+  var cur = start;
 
-    while (cur <= end) {
-      result.add(TimeSlot(cur ~/ 60, cur % 60));
-      cur += intervalMin;
-    }
-
-    return result;
+  while (cur < end) {
+    result.add(TimeSlot(cur ~/ 60, cur % 60));
+    cur += intervalMin;
   }
+
+  return result;
+}
 
   void _generateRange() {
     if (_to.minutesOfDay < _from.minutesOfDay) {

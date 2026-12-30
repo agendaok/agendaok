@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -41,27 +42,57 @@ class _AppointmentDetailScreenState
     } catch (_) {}
   }
 
-  ({Color color, Color bg}) _palette(AppointmentStatus s, bool isDark) {
+  ({Color color, Color bg}) _palette(
+    AppointmentStatus s,
+    bool isDark,
+  ) {
     switch (s) {
       case AppointmentStatus.pending:
-        return (color: AppColors.warning, bg: AppColors.warningSoft(isDark));
+        return (
+          color: AppColors.warning,
+          bg: AppColors.warningSoft(isDark),
+        );
       case AppointmentStatus.confirmed:
-        return (color: AppColors.success, bg: AppColors.greenSoft(isDark));
+        return (
+          color: AppColors.success,
+          bg: AppColors.greenSoft(isDark),
+        );
       case AppointmentStatus.cancelled:
-        return (color: AppColors.danger, bg: AppColors.dangerSoft(isDark));
+        return (
+          color: AppColors.danger,
+          bg: AppColors.dangerSoft(isDark),
+        );
       case AppointmentStatus.done:
-        return (color: AppColors.gray, bg: AppColors.graySoft(isDark));
+        return (
+          color: AppColors.gray,
+          bg: AppColors.graySoft(isDark),
+        );
     }
   }
 
   String _fmtDate(DateTime d) {
     const dias = [
-      'Lunes', 'Martes', 'Miércoles', 'Jueves',
-      'Viernes', 'Sábado', 'Domingo',
+      'Lunes',
+      'Martes',
+      'Miércoles',
+      'Jueves',
+      'Viernes',
+      'Sábado',
+      'Domingo',
     ];
     const meses = [
-      'ene', 'feb', 'mar', 'abr', 'may', 'jun',
-      'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+      'ene',
+      'feb',
+      'mar',
+      'abr',
+      'may',
+      'jun',
+      'jul',
+      'ago',
+      'sep',
+      'oct',
+      'nov',
+      'dic',
     ];
     return '${dias[d.weekday - 1]} ${d.day} ${meses[d.month - 1]} ${d.year}';
   }
@@ -98,6 +129,63 @@ class _AppointmentDetailScreenState
     return res ?? false;
   }
 
+  Future<void> _sendWhatsApp({
+    AppointmentStatus? status,
+  }) async {
+    final a = _appointment;
+    if (a == null || a.clientPhone.trim().isEmpty || _busy) return;
+
+    final shouldSend = await _confirmDialog(
+      title: 'Enviar WhatsApp',
+      message:
+          '¿Querés abrir WhatsApp para enviarle un mensaje al cliente?',
+      confirmLabel: 'Sí, enviar',
+      confirmColor: AppColors.success,
+    );
+
+    if (!shouldSend || !mounted) return;
+
+    final businessName = _user?.businessName.isNotEmpty == true
+        ? _user!.businessName
+        : 'AGENDA OK';
+
+    final message = MessageTemplates.forStatus(
+      status: status ?? a.status,
+      clientName: a.clientName,
+      businessName: businessName,
+      dateFormatted: _fmtDate(a.date),
+      timeFormatted: a.slot.formatted,
+      serviceName: a.serviceName,
+    );
+
+    try {
+      final opened = await WhatsAppLauncher.open(
+        phone: a.clientPhone,
+        message: message,
+      );
+
+      if (!mounted) return;
+
+      if (!opened) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No se pudo abrir WhatsApp. Revisá el número.',
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Ocurrió un error al abrir WhatsApp.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _editAppointment() async {
     final a = _appointment;
     if (a == null || _busy) return;
@@ -112,12 +200,13 @@ class _AppointmentDetailScreenState
     if (updated != null) {
       setState(() => _appointment = updated);
     } else {
-      // Fue eliminada mientras editábamos
       context.pop();
     }
   }
 
-  Future<void> _changeStatus(AppointmentStatus newStatus) async {
+  Future<void> _changeStatus(
+    AppointmentStatus newStatus,
+  ) async {
     final a = _appointment;
     if (a == null || _busy) return;
 
@@ -126,11 +215,10 @@ class _AppointmentDetailScreenState
       AppointmentStatus.cancelled: 'Cancelar turno',
       AppointmentStatus.done: 'Marcar como realizado',
     };
+
     final messages = {
-      AppointmentStatus.confirmed:
-          '¿Confirmar el turno y avisar al cliente por WhatsApp?',
-      AppointmentStatus.cancelled:
-          '¿Cancelar el turno y avisar al cliente por WhatsApp?',
+      AppointmentStatus.confirmed: '¿Confirmar este turno?',
+      AppointmentStatus.cancelled: '¿Cancelar este turno?',
       AppointmentStatus.done:
           '¿Marcar como realizado? No se avisará al cliente.',
     };
@@ -147,72 +235,48 @@ class _AppointmentDetailScreenState
     );
 
     if (!ok || !mounted) return;
+
     setState(() => _busy = true);
 
     try {
-      await Repositories.appointment().updateStatus(a.id, newStatus);
+      await Repositories.appointment().updateStatus(
+        a.id,
+        newStatus,
+      );
+
       final updated = a.copyWith(status: newStatus);
+
       if (!mounted) return;
+
       setState(() {
         _appointment = updated;
         _busy = false;
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _busy = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo actualizar el turno: $e')),
+        SnackBar(
+          content: Text('No se pudo actualizar el turno: $e'),
+        ),
       );
       return;
     }
 
     if (newStatus == AppointmentStatus.done) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Turno marcado como realizado')),
+        const SnackBar(
+          content: Text('Turno marcado como realizado'),
+        ),
       );
       return;
     }
 
     if (a.clientPhone.trim().isEmpty) return;
 
-    final businessName = _user?.businessName.isNotEmpty == true
-        ? _user!.businessName
-        : 'AGENDA OK';
-    final message = MessageTemplates.forStatus(
-      status: newStatus,
-      clientName: a.clientName,
-      businessName: businessName,
-      dateFormatted: _fmtDate(a.date),
-      timeFormatted: a.slot.formatted,
-      serviceName: a.serviceName,
-    );
-
-    try {
-      final opened = await WhatsAppLauncher.open(
-        phone: a.clientPhone,
-        message: message,
-      );
-      if (!mounted) return;
-      if (!opened) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'El turno se actualizó, pero no se pudo abrir WhatsApp. '
-              'Revisá el número.',
-            ),
-          ),
-        );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'El turno se actualizó, pero ocurrió un error al abrir WhatsApp.',
-          ),
-        ),
-      );
-    }
+    await _sendWhatsApp(status: newStatus);
   }
 
   Future<void> _delete() async {
@@ -235,9 +299,13 @@ class _AppointmentDetailScreenState
       context.pop();
     } catch (e) {
       if (!mounted) return;
+
       setState(() => _busy = false);
+
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar el turno: $e')),
+        SnackBar(
+          content: Text('No se pudo eliminar el turno: $e'),
+        ),
       );
     }
   }
@@ -259,8 +327,10 @@ class _AppointmentDetailScreenState
           title: const Text('Turno'),
         ),
         body: const Center(
-          child: Text('No se encontró el turno.',
-              style: TextStyle(color: AppColors.gray)),
+          child: Text(
+            'No se encontró el turno.',
+            style: TextStyle(color: AppColors.gray),
+          ),
         ),
       );
     }
@@ -269,15 +339,17 @@ class _AppointmentDetailScreenState
     final canConfirm = a.status == AppointmentStatus.pending;
     final canCancel =
         a.status == AppointmentStatus.pending ||
-            a.status == AppointmentStatus.confirmed;
+        a.status == AppointmentStatus.confirmed;
     final canDone = a.status == AppointmentStatus.confirmed;
     final canEdit =
         a.status == AppointmentStatus.pending ||
-            a.status == AppointmentStatus.confirmed;
+        a.status == AppointmentStatus.confirmed;
 
     final hasServiceSection =
         a.serviceName.isNotEmpty || a.price > 0;
-    final hasExtras = (a.visitType?.isNotEmpty == true) ||
+
+    final hasExtras =
+        (a.visitType?.isNotEmpty == true) ||
         (a.petName?.isNotEmpty == true) ||
         (a.petAlerts?.isNotEmpty == true) ||
         (a.partySize != null) ||
@@ -298,7 +370,12 @@ class _AppointmentDetailScreenState
             child: Stack(
               children: [
                 ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+                  padding: const EdgeInsets.fromLTRB(
+                    20,
+                    12,
+                    20,
+                    32,
+                  ),
                   children: [
                     _HeroCard(
                       date: _fmtDate(a.date),
@@ -335,8 +412,9 @@ class _AppointmentDetailScreenState
                     if (hasServiceSection) ...[
                       const SizedBox(height: 26),
                       _SectionTitle(
-                        title: (vocab?.serviceLabel ?? 'Servicio')
-                            .toUpperCase(),
+                        title:
+                            (vocab?.serviceLabel ?? 'Servicio')
+                                .toUpperCase(),
                         icon: Icons.design_services_outlined,
                       ),
                       const SizedBox(height: 12),
@@ -348,7 +426,8 @@ class _AppointmentDetailScreenState
                               label: 'Detalle',
                               value: a.serviceName,
                             ),
-                          if (a.serviceName.isNotEmpty && a.price > 0)
+                          if (a.serviceName.isNotEmpty &&
+                              a.price > 0)
                             _InfoDivider(),
                           if (a.price > 0)
                             _InfoRow(
@@ -405,18 +484,53 @@ class _AppointmentDetailScreenState
                       ),
                     ],
                     const SizedBox(height: 30),
+
+                    // Botón permanente de WhatsApp.
+                    SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        onPressed:
+                            _busy || a.clientPhone.trim().isEmpty
+                                ? null
+                                : () => _sendWhatsApp(),
+                        icon: const Icon(
+                          Icons.chat_outlined,
+                          size: 20,
+                        ),
+                        label: const Text('Enviar WhatsApp'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.success,
+                          side: BorderSide(
+                            color: AppColors.success.withValues(
+                              alpha: 0.45,
+                            ),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
                     if (canEdit) ...[
                       SizedBox(
                         height: 50,
                         child: OutlinedButton.icon(
-                          onPressed: _busy ? null : _editAppointment,
-                          icon: const Icon(Icons.edit_outlined, size: 19),
+                          onPressed:
+                              _busy ? null : _editAppointment,
+                          icon: const Icon(
+                            Icons.edit_outlined,
+                            size: 19,
+                          ),
                           label: const Text('Editar turno'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.accent,
                             side: BorderSide(
-                              color: AppColors.accent
-                                  .withValues(alpha: 0.45),
+                              color: AppColors.accent.withValues(
+                                alpha: 0.45,
+                              ),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -433,10 +547,12 @@ class _AppointmentDetailScreenState
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                  AppointmentStatus.confirmed),
+                                    AppointmentStatus.confirmed,
+                                  ),
                           icon: const Icon(
-                              Icons.check_circle_outline_rounded,
-                              size: 20),
+                            Icons.check_circle_outline_rounded,
+                            size: 20,
+                          ),
                           label: const Text('Confirmar turno'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.accent,
@@ -456,10 +572,15 @@ class _AppointmentDetailScreenState
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                  AppointmentStatus.done),
-                          icon: const Icon(Icons.done_all_rounded,
-                              size: 20),
-                          label: const Text('Marcar como realizado'),
+                                    AppointmentStatus.done,
+                                  ),
+                          icon: const Icon(
+                            Icons.done_all_rounded,
+                            size: 20,
+                          ),
+                          label: const Text(
+                            'Marcar como realizado',
+                          ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.success,
                             foregroundColor: Colors.white,
@@ -478,15 +599,19 @@ class _AppointmentDetailScreenState
                           onPressed: _busy
                               ? null
                               : () => _changeStatus(
-                                  AppointmentStatus.cancelled),
-                          icon: const Icon(Icons.cancel_outlined,
-                              size: 19),
+                                    AppointmentStatus.cancelled,
+                                  ),
+                          icon: const Icon(
+                            Icons.cancel_outlined,
+                            size: 19,
+                          ),
                           label: const Text('Cancelar turno'),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.danger,
                             side: BorderSide(
-                              color: AppColors.danger
-                                  .withValues(alpha: 0.45),
+                              color: AppColors.danger.withValues(
+                                alpha: 0.45,
+                              ),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(13),
@@ -499,10 +624,13 @@ class _AppointmentDetailScreenState
                 if (_busy)
                   Positioned.fill(
                     child: Container(
-                      color: theme.colorScheme.surface
-                          .withValues(alpha: 0.45),
+                      color: theme.colorScheme.surface.withValues(
+                        alpha: 0.45,
+                      ),
                       child: const Center(
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                        ),
                       ),
                     ),
                   ),
@@ -539,7 +667,9 @@ class _HeroCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        color: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(19),
         border: Border.all(color: theme.dividerColor),
       ),
@@ -548,19 +678,25 @@ class _HeroCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.calendar_today_outlined,
-                  size: 15, color: AppColors.accent),
+              const Icon(
+                Icons.calendar_today_outlined,
+                size: 15,
+                color: AppColors.accent,
+              ),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   date,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                    horizontal: 11, vertical: 7),
+                  horizontal: 11,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: statusBackground,
                   borderRadius: BorderRadius.circular(8),
@@ -606,11 +742,15 @@ class _SectionTitle extends StatelessWidget {
   final String title;
   final IconData icon;
 
-  const _SectionTitle({required this.title, required this.icon});
+  const _SectionTitle({
+    required this.title,
+    required this.icon,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Row(
       children: [
         Icon(icon, size: 17, color: AppColors.accent),
@@ -630,16 +770,23 @@ class _SectionTitle extends StatelessWidget {
 
 class _InfoCard extends StatelessWidget {
   final List<Widget> children;
+
   const _InfoCard({required this.children});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 15,
+        vertical: 5,
+      ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        color: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: theme.dividerColor),
       ),
@@ -677,6 +824,7 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
@@ -685,15 +833,24 @@ class _InfoRow extends StatelessWidget {
             : CrossAxisAlignment.center,
         children: [
           Padding(
-            padding:
-                multiline ? const EdgeInsets.only(top: 2) : EdgeInsets.zero,
-            child: Icon(icon, size: 19, color: AppColors.accent),
+            padding: multiline
+                ? const EdgeInsets.only(top: 2)
+                : EdgeInsets.zero,
+            child: Icon(
+              icon,
+              size: 19,
+              color: AppColors.accent,
+            ),
           ),
           const SizedBox(width: 13),
           SizedBox(
             width: 88,
-            child: Text(label,
-                style: theme.textTheme.bodySmall?.copyWith(fontSize: 11)),
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+              ),
+            ),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -701,13 +858,16 @@ class _InfoRow extends StatelessWidget {
               value,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontSize: 13,
-                fontWeight: emphasize ? FontWeight.w700 : FontWeight.w600,
+                fontWeight: emphasize
+                    ? FontWeight.w700
+                    : FontWeight.w600,
                 color: emphasize
                     ? AppColors.accent
                     : theme.colorScheme.onSurface,
                 height: 1.45,
               ),
-              overflow: multiline ? null : TextOverflow.ellipsis,
+              overflow:
+                  multiline ? null : TextOverflow.ellipsis,
             ),
           ),
         ],
