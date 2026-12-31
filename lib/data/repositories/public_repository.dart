@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/scheduling/time_slot.dart';
@@ -172,6 +173,7 @@ class PublicRepository {
       appointment: appointment,
       ownerUid: ownerUid,
       candidateProfessionalIds: candidates,
+      origin: 'public',
     );
 
     // 3) Registrar la reserva exitosa (solo si llegó hasta acá).

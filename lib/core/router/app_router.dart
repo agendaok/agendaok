@@ -1,6 +1,8 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +27,7 @@ import '../../features/resources/presentation/resources_list_screen.dart';
 import '../../features/schedule/presentation/day_slots_screen.dart';
 import '../../features/schedule/presentation/schedule_screen.dart';
 import '../../features/trial/presentation/locked_screen.dart';
+import '../notifications/notification_service.dart';
 import '../trial/trial_manager.dart';
 
 bool get _hasFirebaseSession {
@@ -34,6 +37,10 @@ bool get _hasFirebaseSession {
   } catch (_) {
     return false;
   }
+}
+
+bool get _isAndroid {
+  return !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 }
 
 final GoRouter appRouter = GoRouter(
@@ -88,13 +95,32 @@ final GoRouter appRouter = GoRouter(
 
     final user = await Repositories.user().get();
 
-    // Sesión de Firebase Auth existe pero no hay documento en Firestore:
-    // sesión huérfana (doc borrado o cuenta incompleta). Cerramos sesión
-    // y mandamos al login para que vuelva a autenticarse correctamente.
+    // Sesión de Firebase Auth existe pero no hay documento en Firestore.
     if (user == null) {
+      if (_isAndroid) {
+        try {
+          await NotificationService.unregister();
+        } catch (e) {
+          debugPrint('Error cancelando notificaciones: $e');
+        }
+      }
+
       await FirebaseAuth.instance.signOut();
       await Repositories.user().clear();
       return '/login';
+    }
+
+    // Registrar las revisiones periódicas para la cuenta autenticada.
+    if (_isAndroid) {
+      try {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+
+        if (uid != null && uid.isNotEmpty) {
+          await NotificationService.registerForUser(uid);
+        }
+      } catch (e) {
+        debugPrint('Error registrando revisiones: $e');
+      }
     }
 
     final needsOnboarding = !user.rubroSet || user.businessName.isEmpty;

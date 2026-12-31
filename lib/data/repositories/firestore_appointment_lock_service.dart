@@ -1,4 +1,5 @@
- import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/appointment.dart';
 import '../models/appointment_status.dart';
@@ -46,6 +47,7 @@ class FirestoreAppointmentLockService {
     required Appointment appointment,
     required String ownerUid,
     List<String> candidateProfessionalIds = const [],
+    String? origin,
   }) async {
     if (appointment.ownerUid != ownerUid) {
       throw StateError('El negocio de la reserva no coincide.');
@@ -60,6 +62,7 @@ class FirestoreAppointmentLockService {
       ownerUid: ownerUid,
       desired: appointment.copyWith(id: ref.id),
       candidateProfessionalIds: candidateProfessionalIds,
+      origin: origin,
     );
 
     if (result == null) {
@@ -99,6 +102,7 @@ class FirestoreAppointmentLockService {
     Appointment Function(Appointment current)? transform,
     bool deleteAppointment = false,
     List<String> candidateProfessionalIds = const [],
+    String? origin,
   }) async {
     final appointmentRef = _appointments.doc(appointmentId);
 
@@ -379,11 +383,22 @@ class FirestoreAppointmentLockService {
       }
 
       if (next != null) {
-        transaction.set(appointmentRef, {
+        final appointmentData = {
           ...next.toJson(),
           'id': appointmentId,
           'ownerUid': ownerUid,
-        });
+        };
+
+        // Al crear una reserva pública se guarda su origen.
+        // Al editar una reserva se conserva el origen existente.
+        final savedOrigin =
+            origin ?? appointmentSnapshot.data()?['origin'];
+
+        if (savedOrigin != null) {
+          appointmentData['origin'] = savedOrigin;
+        }
+
+        transaction.set(appointmentRef, appointmentData);
       }
 
       return next;

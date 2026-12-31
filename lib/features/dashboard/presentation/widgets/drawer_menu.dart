@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/notifications/notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../data/models/app_user.dart';
@@ -32,19 +34,27 @@ class DrawerMenu extends StatelessWidget {
 
   Future<void> _logout(BuildContext context) async {
     bool wasFirebase = false;
+
     try {
       wasFirebase = FirebaseAuth.instance.currentUser != null;
     } catch (_) {}
 
-    try {
-      if (wasFirebase) {
-        await FirebaseAuth.instance.signOut();
+    if (wasFirebase) {
+      try {
+        await NotificationService.unregister();
+      } catch (e) {
+        debugPrint('Error cancelando notificaciones: $e');
       }
-    } catch (_) {}
+
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (_) {}
+    }
 
     await Repositories.user().clear();
 
     if (!context.mounted) return;
+
     if (wasFirebase) {
       context.go('/login');
     } else {
@@ -54,8 +64,10 @@ class DrawerMenu extends StatelessWidget {
 
   Future<void> _showPublicLink(BuildContext context) async {
     final uid = user.uid;
+
     if (uid.isEmpty || uid == 'local') {
       if (!context.mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -111,6 +123,7 @@ class DrawerMenu extends StatelessWidget {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: url));
               Navigator.of(ctx).pop();
+
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Link copiado')),
               );
@@ -120,9 +133,11 @@ class DrawerMenu extends StatelessWidget {
           TextButton(
             onPressed: () async {
               Navigator.of(ctx).pop();
+
               final uri = Uri.parse(
                 'https://wa.me/?text=${Uri.encodeComponent(shareText)}',
               );
+
               try {
                 if (await canLaunchUrl(uri)) {
                   await launchUrl(
@@ -152,8 +167,8 @@ class DrawerMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final vocab = user.rubro.vocab;
+
     final name = user.businessName.isEmpty
         ? 'Mi negocio'
         : user.businessName;
@@ -163,7 +178,6 @@ class DrawerMenu extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            // ENCABEZADO DEL NEGOCIO: SIN INICIAL NI AVATAR
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(22, 24, 20, 22),
@@ -200,7 +214,6 @@ class DrawerMenu extends StatelessWidget {
               endIndent: 20,
             ),
 
-            // OPCIONES
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
@@ -260,7 +273,6 @@ class DrawerMenu extends StatelessWidget {
                     },
                   ),
 
-                  // MODO OSCURO
                   ListenableBuilder(
                     listenable: ThemeController.instance,
                     builder: (context, _) {
@@ -337,7 +349,6 @@ class DrawerMenu extends StatelessWidget {
               ),
             ),
 
-            // PIE
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
               child: Column(
